@@ -2,24 +2,13 @@ import { z } from "zod";
 import { antiSpamSchema, toFieldErrors, type FieldErrors } from "@/lib/validation";
 import { clientIp, createRateLimiter, type RateLimiter } from "@/lib/rate-limit";
 import { deliverLead, type DeliveryReport, type Lead } from "./leads";
+import { cleanAttribution } from "@/lib/attribution";
 
 export type SubmissionResponse =
   | { ok: true; id: string; message: string }
   | { ok: false; error: string; fieldErrors?: FieldErrors };
 
 const MIN_FILL_MS = 2500;
-
-/** Optional first-touch attribution sent by the browser (session only, never required). */
-const attributionSchema = z
-  .object({
-    landingPage: z.string().max(300).optional(),
-    referrer: z.string().max(300).optional(),
-    aiSource: z.string().max(60).optional(),
-    utmSource: z.string().max(100).optional(),
-    utmMedium: z.string().max(100).optional(),
-    utmCampaign: z.string().max(100).optional(),
-  })
-  .optional();
 
 const defaultLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60 * 1000 });
 
@@ -93,15 +82,14 @@ export async function handleSubmission<S extends z.ZodTypeAny>(request: Request,
     return json({ ok: false, error: "Please check the highlighted fields.", fieldErrors: toFieldErrors(parsed.error) }, 422);
   }
 
-  const attribution = attributionSchema.safeParse((body as { attribution?: unknown }).attribution);
   const lead = toLead(parsed.data, {
     ip,
     userAgent: request.headers.get("user-agent")?.slice(0, 300) ?? undefined,
     referer: request.headers.get("referer")?.slice(0, 500) ?? undefined,
   });
-  if (attribution.success && attribution.data && Object.values(attribution.data).some(Boolean)) {
-    lead.details = { ...(lead.details ?? {}), attribution: attribution.data };
-  }
+  // Optional first-touch attribution (session only, never required).
+  const attribution = cleanAttribution((body as { attribution?: unknown }).attribution);
+  if (attribution) lead.details = { ...(lead.details ?? {}), attribution };
 
   try {
     const report = await deliver(lead);

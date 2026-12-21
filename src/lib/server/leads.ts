@@ -16,7 +16,7 @@ import { randomUUID } from "node:crypto";
  * instead of silently dropping the enquiry.
  */
 
-export type LeadType = "contact" | "roadmap" | "assistant" | "newsletter" | "lara_ai_signup";
+export type LeadType = "contact" | "roadmap" | "assistant" | "newsletter" | "lara_ai_signup" | "qsr_consult";
 
 export interface Lead {
   type: LeadType;

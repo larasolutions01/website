@@ -35,7 +35,15 @@ const nextConfig: NextConfig = {
     // Decap CMS editor UI lives in /public/cms (the /admin route is the secure
     // lead inbox). A redirect, not a rewrite: Netlify can't rewrite to files
     // in /public.
-    return [{ source: "/cms", destination: "/cms/index.html", permanent: false }];
+    return [
+      { source: "/cms", destination: "/cms/index.html", permanent: false },
+      // The AI Lab moved into its own window: old addresses keep working (and keep their search ranking).
+      { source: "/ai-tools", destination: "/ai-lab", permanent: true },
+      { source: "/ai-tools/:path*", destination: "/ai-lab/:path*", permanent: true },
+      // LARA AI (the sign-up and the AI writing tools) now lives inside the AI Lab.
+      { source: "/lara-ai", destination: "/ai-lab", permanent: true },
+      { source: "/lara-ai/:path*", destination: "/ai-lab/:path*", permanent: true },
+    ];
   },
 };
 

@@ -1,10 +1,24 @@
 import { services, servicePath } from "./services";
+import { AI_LAB_PATH, type FreeToolIcon } from "./tools";
 import type { PhotoKey } from "./media";
+
+export interface NavChild {
+  label: string;
+  href: string;
+  description: string;
+  /** Opens in a new browser tab (the LARA AI app). */
+  newTab?: boolean;
+  /** Small label such as "No sign-up". */
+  badge?: string;
+  icon?: FreeToolIcon;
+}
 
 export interface NavItem {
   label: string;
   href: string;
-  children?: { label: string; href: string; description: string }[];
+  /** Open in a new browser tab. */
+  newTab?: boolean;
+  children?: NavChild[];
 }
 
 export const mainNav: NavItem[] = [
@@ -18,9 +32,11 @@ export const mainNav: NavItem[] = [
   { label: "About Us", href: "/about" },
   { label: "Our Work", href: "/work" },
   { label: "Insights", href: "/insights" },
-  { label: "AI Tools", href: "/ai-tools" },
   { label: "Contact", href: "/contact" },
 ];
+
+/** The header's "AI Lab" button: the AI Lab opens in its own window (a new tab). */
+export const aiLabLink = { label: "AI Lab", href: AI_LAB_PATH } as const;
 
 export const approachSteps = [
   {

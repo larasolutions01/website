@@ -5,10 +5,11 @@ import { brief, briefLabels, toolSpecs } from "@/lib/ai-tools/server/specs";
 import { usageGuard } from "@/lib/ai-tools/server/limits";
 import { authenticate } from "@/lib/lara-ai/server/supabase";
 import { AUTH_MESSAGES } from "@/lib/lara-ai/server/respond";
+import { recordUsage } from "@/lib/server/usage";
 
 /**
- * POST /api/ai-tools/:tool — one endpoint for every LARA AI tool.
- * Requires a signed-in LARA AI member: `Authorization: Bearer <access token>`.
+ * POST /api/ai-tools/:tool — one endpoint for every AI writing tool in the AI Lab.
+ * Requires a signed-in AI Lab member: `Authorization: Bearer <access token>`.
  * Body: the tool's field values (+ an empty `website` honeypot).
  * Returns { output } on success, or { error, code } with a friendly message.
  */
@@ -23,7 +24,7 @@ const reply = (status: number, body: Record<string, unknown>, headers: Record<st
 const MESSAGES = {
   unavailable: "The AI tools are being set up. Please check back soon.",
   burst: "You're generating very quickly — please wait a minute and try again.",
-  member_daily: "You've reached today's free limit for your LARA AI account. Please come back tomorrow.",
+  member_daily: "You've reached today's free limit for your AI Lab account. Please come back tomorrow.",
   site_daily: "Today's free usage limit for the AI tools has been reached. Please try again tomorrow.",
   blocked: "We couldn't generate a response for that request. Please rephrase your input and try again.",
   incomplete: "The AI response came back incomplete. Please press Try again.",
@@ -50,7 +51,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ too
 
   if (!geminiConfigured()) return reply(503, { error: MESSAGES.unavailable, code: "unavailable" });
 
-  // Free, but members only: verify the LARA AI sign-in before doing any work.
+  // Free, but members only: verify the AI Lab sign-in before doing any work.
   const auth = await authenticate(request);
   if (!auth.ok) return reply(auth.status, { error: AUTH_MESSAGES[auth.code], code: auth.code });
 
@@ -89,18 +90,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ too
     );
   }
 
+  // One usage record per generation (tool, outcome, tokens — never the text) for the admin dashboard.
+  const usageBase = { userId: auth.user.id, tool: tool.slug, model: process.env.GEMINI_MODEL?.trim() || undefined };
+  let spent: Awaited<ReturnType<typeof generateJson>>["usage"] | undefined;
   try {
-    const { data, usage } = await generateJson({
+    const { data, usage, model } = await generateJson({
       system: spec.system,
       prompt: brief(input, briefLabels[tool.slug] ?? {}),
       schema: spec.schema,
       maxOutputTokens: spec.maxOutputTokens,
     });
     guard.record(usage);
-    return reply(200, { output: spec.toOutput(data) });
+    spent = usage;
+    usageBase.model = model;
+    const output = spec.toOutput(data);
+    await recordUsage({ ...usageBase, status: "ok", usage });
+    return reply(200, { output });
   } catch (e) {
     const err = e instanceof AiToolError ? e : new AiToolError("upstream", String(e));
     console.error(`[ai-tools] ${tool.slug} failed`, { code: err.code, message: err.message });
+    const outcome = err.code === "quota" ? "daily_limit" : err.code === "truncated" || err.code === "bad_response" ? "incomplete" : err.code;
+    await recordUsage({ ...usageBase, status: outcome, usage: spent });
     switch (err.code) {
       case "quota":
         guard.exhaust();

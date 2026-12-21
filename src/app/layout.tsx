@@ -64,8 +64,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <style dangerouslySetInnerHTML={{ __html: noScriptReveal }} />
         </noscript>
       </head>
-      <body className="min-h-dvh overflow-x-hidden">
-        {/* Website chrome lives in app/(site)/layout.tsx; the LARA AI app has its own in app/lara-ai/layout.tsx. */}
+      {/* Browser extensions (e.g. ColorZilla's cz-shortcut-listen) add attributes to <body> before React hydrates. */}
+      <body className="min-h-dvh overflow-x-hidden" suppressHydrationWarning>
+        {/* Website chrome lives in app/(site)/layout.tsx; the AI Lab (with its accounts) has its own in app/ai-lab/layout.tsx. */}
         <Providers>
           {children}
           <ConsentManager />

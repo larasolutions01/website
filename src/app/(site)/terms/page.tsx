@@ -31,9 +31,11 @@ export default function TermsPage() {
         outcomes, and should not be relied on as the basis for business decisions without a proper assessment.
       </p>
       <p>
-        The free <strong>LARA AI Tools</strong> (caption, email, bio and SEO generators and GrowthMind Lite) produce AI-generated text that may be inaccurate or
-        unsuitable. Review and edit every result before you use it, and make sure it is accurate and that you have the right to publish it. The tools are
-        provided free, as is, with fair-use limits, and may change or be withdrawn at any time. Do not use them to create unlawful, misleading or harmful content.
+        The free tools in the <strong>LARA AI Lab</strong> (LARA ContainerIQ, the caption, email, bio and SEO generators and GrowthMind Lite) need one free AI Lab account. Give accurate details,
+        keep your password safe, and use one account per person. The tools produce AI-generated text that may be inaccurate or unsuitable: review and edit every
+        result before you use it, and make sure it is accurate and that you have the right to publish it. The tools are provided free, as is, with fair-use limits,
+        and may change or be withdrawn at any time. Do not use them to create unlawful, misleading or harmful content; we may suspend accounts that do, or that
+        abuse the service. You can delete your account at any time in your AI Lab account settings.
       </p>
 
       <h2>Case studies and scenarios</h2>

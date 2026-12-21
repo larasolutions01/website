@@ -45,6 +45,7 @@ describe("lead CSV export", () => {
       budget: null,
       message: "Hello",
       status: "new",
+      details: null,
     };
     const csv = leadsToCsv([lead]);
     expect(csv).toContain(`"'=HYPERLINK(""http://evil"")"`);

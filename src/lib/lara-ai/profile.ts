@@ -55,6 +55,8 @@ export interface SignupMetadata {
   accept_terms?: boolean;
   /** Set by the LARA AI sign-up form, so the profile can be created without asking again. */
   lara_signup_form?: boolean;
+  /** How they arrived (first-touch), saved at sign-up in case they confirm in another tab. */
+  signup_attribution?: unknown;
   // Google provides these.
   name?: string;
 }

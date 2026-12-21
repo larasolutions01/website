@@ -15,10 +15,14 @@ export function ToolIcon({ name, className }: { name: ToolIconName; className?: 
   );
 }
 
-export function ToolCard({ tool, compact = false }: { tool: AiTool; compact?: boolean }) {
+/**
+ * A tool tile. On the website it links to the tool's showcase page; inside
+ * LARA AI pass `href` to open the tool itself.
+ */
+export function ToolCard({ tool, compact = false, href, badge = "Free · quick sign-up" }: { tool: AiTool; compact?: boolean; href?: string; badge?: string | null }) {
   return (
     <Link
-      href={toolPath(tool.slug)}
+      href={href ?? toolPath(tool.slug)}
       className={cn(
         "card-surface group relative flex h-full flex-col rounded-3xl transition-[transform,box-shadow] duration-500 ease-[var(--ease-out-expo)] hover:-translate-y-1 hover:shadow-[0_30px_60px_-30px_rgb(40_100_255/0.45)]",
         compact ? "p-5" : "p-7",
@@ -33,7 +37,7 @@ export function ToolCard({ tool, compact = false }: { tool: AiTool; compact?: bo
       {!compact && (
         <div className="mt-auto flex flex-wrap items-center gap-2 pt-6 text-xs">
           <span className="rounded-full bg-section-tint px-2.5 py-1 font-medium text-fg">{tool.returns}</span>
-          <span className="rounded-full bg-fresh/15 px-2.5 py-1 font-semibold text-[#0b8a73]">Free · No sign-up</span>
+          {badge && <span className="rounded-full bg-fresh/15 px-2.5 py-1 font-semibold text-[#0b8a73]">{badge}</span>}
         </div>
       )}
     </Link>

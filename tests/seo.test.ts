@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entityGraphJsonLd, faqJsonLd, ORG_ID, organizationJsonLd, pageMetadata, WEBSITE_ID, webPageJsonLd } from "@/lib/seo";
-import { site } from "@/content/site";
+import { OFFICE_ADDRESS, site } from "@/content/site";
 
 const CANONICAL =
   "LARA Solutions is an AI-driven digital services and business transformation agency helping organizations improve efficiency, accelerate growth, and modernize operations through artificial intelligence, digital marketing, supply chain optimization, business analytics, and intelligent automation.";
@@ -28,11 +28,19 @@ describe("entity & structured data", () => {
   it("never publishes unverified facts (no Worldwide, no empty optional fields)", () => {
     const org = JSON.stringify(organizationJsonLd());
     expect(org).not.toMatch(/Worldwide/i);
-    expect(org).not.toMatch(/aggregateRating|review|award|foundingDate|address/i);
+    expect(org).not.toMatch(/aggregateRating|review|award|foundingDate/i);
     const o = organizationJsonLd() as Record<string, unknown>;
     if (!site.areaServed.length) expect(o.areaServed).toBeUndefined();
     if (!site.social.linkedin && !site.social.instagram) expect(o.sameAs).toBeUndefined();
     if (!site.contact.phone) expect(o.telephone).toBeUndefined();
+  });
+
+  it("publishes exactly the owner-confirmed office address and phone", () => {
+    const o = organizationJsonLd() as { address: Record<string, string>; telephone: string };
+    expect(o.address).toEqual({ "@type": "PostalAddress", ...OFFICE_ADDRESS });
+    expect(o.address.addressCountry).toBe("IN");
+    expect(o.telephone).toBe(site.contact.phone);
+    expect(site.contact.address).toBe("Shop 10, Bhoomi Acres, Phase 2, Hiranandani Estate, Thane West, Thane – 400615, Maharashtra, India");
   });
 
   it("builds FAQPage markup from visible Q&A", () => {

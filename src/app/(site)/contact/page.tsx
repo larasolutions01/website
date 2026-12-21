@@ -1,10 +1,10 @@
 import { CalendarDays, Mail, MessageSquareText, Phone, MapPin } from "lucide-react";
-import { site, whatsappLink } from "@/content/site";
+import { mapsLink, site, whatsappLink } from "@/content/site";
 import { PageHero } from "@/components/ui/PageHero";
 import { JsonLd, Section } from "@/components/ui/Section";
 import { Reveal } from "@/components/ui/Reveal";
 import { ContactForm } from "@/components/forms/ContactForm";
-import { WhatsAppIcon } from "@/components/ui/SocialIcons";
+import { LinkedInIcon, WhatsAppIcon } from "@/components/ui/SocialIcons";
 import { buttonClasses } from "@/components/ui/Button";
 import { pageMetadata, webPageJsonLd } from "@/lib/seo";
 
@@ -117,8 +117,18 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                     </li>
                   )}
                   {address && (
-                    <li className="flex items-start gap-3 text-body">
-                      <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" /> {address}
+                    <li>
+                      <a href={mapsLink(address)} target="_blank" rel="noopener noreferrer" className="flex items-start gap-3 text-body hover:text-fg">
+                        <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" />
+                        <address className="not-italic">{address}</address>
+                      </a>
+                    </li>
+                  )}
+                  {site.social.linkedin && (
+                    <li>
+                      <a href={site.social.linkedin} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 text-body hover:text-fg">
+                        <LinkedInIcon className="size-4 text-muted" /> Follow us on LinkedIn
+                      </a>
                     </li>
                   )}
                 </ul>

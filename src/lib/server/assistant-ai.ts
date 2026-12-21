@@ -28,7 +28,7 @@ export function buildKnowledge() {
     .map((s) => `- ${s.name} (${s.shortName}) — page ${`/solutions/${s.slug}`}\n  ${s.headline} ${s.impact}\n  Capabilities: ${s.capabilities.join(", ")}`)
     .join("\n");
   const industryText = industries.map((i) => `- ${i.name} — page /industries/${i.slug}: ${i.summary}`).join("\n");
-  return `# Approved FAQ\n${faqText}\n\n# Services\n${serviceText}\n\n# Industries served\n${industryText}\n\n# Other pages\n- AI Opportunity Finder: /opportunity-finder\n- Free AI tools: /ai-tools\n- Contact / consultation request: /contact\n- About: /about\n- Insights (articles): /insights\n- Our work (illustrative scenarios, clearly labelled): /work`;
+  return `# Approved FAQ\n${faqText}\n\n# Services\n${serviceText}\n\n# Industries served\n${industryText}\n\n# Other pages\n- AI Opportunity Finder: /opportunity-finder\n- AI Lab (free tools, opens in its own window): /ai-lab\n- Contact / consultation request: /contact\n- About: /about\n- Insights (articles): /insights\n- Our work (illustrative scenarios, clearly labelled): /work`;
 }
 
 export const ASSISTANT_SYSTEM_PROMPT = `You are the website assistant for ${site.name}, an AI-powered business growth and transformation agency. Your job is to help visitors understand LARA Solutions' services, find the right page, and request a consultation.

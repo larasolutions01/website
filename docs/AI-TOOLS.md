@@ -1,18 +1,21 @@
 # LARA AI Tools — setup, deployment and maintenance
 
-Five free, no-sign-up tools at **`/ai-tools`**, built into the existing Next.js
-site and powered by **Google Gemini** (free tier).
+Five free tools, powered by **Google Gemini** (free tier). They run inside
+the **AI Lab** (`/ai-lab`, its own window with one free account; formerly LARA AI at `/lara-ai`): see
+[LARA-AI.md](LARA-AI.md) for accounts, sign-up and Supabase setup. The public
+pages at **`/ai-lab`** describe each tool and link into the app.
 
 | Tool | Page | Inputs | Output |
 |---|---|---|---|
-| AI Caption Generator | `/ai-tools/caption-generator` | Topic, platform, tone | 3 captions with hashtags |
-| AI Email Writer | `/ai-tools/email-writer` | Purpose, key details, tone | Subject line + email |
-| GrowthMind Lite | `/ai-tools/growthmind-lite` | Business type, goal, channel | 5 growth ideas |
-| AI Bio Generator | `/ai-tools/bio-generator` | Profession/business, keywords, platform | 3 bio options |
-| SEO Generator | `/ai-tools/seo-generator` | Description, target keyword | 3 titles, 3 meta descriptions, keyword ideas |
+| AI Caption Generator | `/ai-lab/caption-generator` | Topic, platform, tone | 3 captions with hashtags |
+| AI Email Writer | `/ai-lab/email-writer` | Purpose, key details, tone | Subject line + email |
+| GrowthMind Lite | `/ai-lab/growthmind-lite` | Business type, goal, channel | 5 growth ideas |
+| AI Bio Generator | `/ai-lab/bio-generator` | Profession/business, keywords, platform | 3 bio options |
+| SEO Generator | `/ai-lab/seo-generator` | Description, target keyword | 3 titles, 3 meta descriptions, keyword ideas |
 
-Every result is a real AI response generated on demand. Nothing is pre-written,
-and nothing is stored: there's no database, no accounts and no file uploads.
+Every result is a real AI response generated on demand. Nothing is pre-written.
+Tool inputs and results are never stored. The only stored data is the member
+account (see LARA-AI.md).
 
 **Gemini is the site's only AI provider.** The same client and key also power
 the website assistant (chat bubble, currently switched off). It answers from
@@ -26,9 +29,10 @@ to the AI API.
 
 ```
 Browser form ──POST /api/ai-tools/<tool>──▶ Next.js route (server)
-                                              │ validate input (zod, per-field limits)
-                                              │ same-origin check + honeypot
-                                              │ per-visitor + site-wide limits
+ (LARA AI, signed in;                         │ same-origin check
+  Bearer token)                               │ verify the member's token with Supabase Auth
+                                              │ validate input (zod, per-field limits) + honeypot
+                                              │ per-account + site-wide limits
                                               ▼
                                    shared Gemini client ──▶ Gemini generateContent
                                    (tool's own system prompt,  (JSON schema output,
@@ -45,8 +49,9 @@ Browser form ──POST /api/ai-tools/<tool>──▶ Next.js route (server)
 | `src/lib/ai-tools/server/limits.ts` | Rate limits + daily request and spending caps (the site-wide caps also cover the assistant) |
 | `src/lib/ai-tools/validate.ts` | Builds input validation from the field definitions |
 | `src/app/api/ai-tools/[tool]/route.ts` | One API endpoint for all tools |
-| `src/app/ai-tools/page.tsx`, `src/app/ai-tools/[tool]/page.tsx` | The listing page and one page per tool |
-| `src/components/ai-tools/*` | Tool cards and the form/results UI |
+| `src/app/(site)/ai-lab/*` | Public showcase: listing page and one page per tool (link into LARA AI) |
+| `src/app/ai-lab/[tool]/page.tsx` | The tool's page: public description, and the tool itself behind the AI Lab sign-up (`LabToolRunner`) |
+| `src/components/ai-tools/*` | Tool cards and the form/results UI (used inside LARA AI) |
 | `tests/ai-tools.test.ts` | 30 tests covering validation, the Gemini client, prompts, limits and the route |
 
 ### Adding a new tool
@@ -55,7 +60,7 @@ Browser form ──POST /api/ai-tools/<tool>──▶ Next.js route (server)
 2. Add the same slug to `toolSpecs` and `briefLabels` in `server/specs.ts`: a short system prompt, a JSON schema, `maxOutputTokens` and a `toOutput` function.
 3. Run `npm test`. A test fails if either half is missing or a field has no label.
 
-The page, form, validation, API, sitemap, `llms.txt` and links to other tools all pick it up automatically.
+The showcase page, the LARA AI page, form, validation, API, sitemap, `llms.txt` and links to other tools all pick it up automatically.
 
 ---
 
@@ -72,7 +77,7 @@ All of these are **server-only**. None use the `NEXT_PUBLIC_` prefix, so none ca
 | `CF_AIG_TOKEN` | No | — | Only for an *authenticated* Cloudflare AI Gateway |
 | `AI_TOOLS_DAILY_LIMIT` | No | `300` | Site-wide Gemini calls per day (tools + assistant) |
 | `AI_TOOLS_DAILY_BUDGET_USD` | No | `1` | Site-wide estimated Gemini spend per day (USD, tools + assistant) |
-| `AI_TOOLS_IP_DAILY_LIMIT` | No | `30` | Generations per visitor (IP address) per day |
+| `AI_TOOLS_USER_DAILY_LIMIT` | No | `30` | Generations per LARA AI account per day |
 
 ### Get a free Gemini API key
 
@@ -92,8 +97,8 @@ not used this way. Update the notices if you switch.
 
 | Guard | Default | What the visitor sees |
 |---|---|---|
-| Burst limit per visitor | 5 per minute | "You're generating very quickly — please wait a minute…" |
-| Daily limit per visitor | 30 per day | "You've reached today's free limit…" |
+| Burst limit per account | 5 per minute | "You're generating very quickly — please wait a minute…" |
+| Daily limit per account | 30 per day | "You've reached today's free limit for your LARA AI account…" |
 | Site-wide daily requests (tools + assistant) | 300 per day (resets at midnight IST) | "Today's free usage limit has been reached…" (the assistant switches to its FAQ answers) |
 | Site-wide daily spend | $1.00 estimated | Same as above |
 | Google free-tier quota used up (HTTP 429) | — | Same as above; the server also stops calling Google for the rest of the day |
@@ -163,11 +168,11 @@ code.
 ## 6. Test checklist (after each deploy)
 
 **Pages**
-- [ ] `/ai-tools` shows five tool cards. "AI Tools" appears in the header menu, and "Free AI Tools" in the footer.
+- [ ] `/ai-lab` shows five tool cards. "AI Tools" appears in the header menu, and "Free AI Tools" in the footer.
 - [ ] Each card opens its own page, and the breadcrumb reads Home › AI Tools › tool name.
 - [ ] The pages look right on a phone (no sideways scrolling) and on desktop.
 
-**Each of the five tools**
+**Each of the five tools** (signed in to LARA AI; see LARA-AI.md §8 for the sign-up checks)
 - [ ] Press **Generate** with an empty form. The required fields show "This field is required." and nothing is sent.
 - [ ] **Try an example**, then **Generate**. The button shows "Generating…" and a loading skeleton appears.
 - [ ] Real, relevant results appear within a few seconds:
@@ -179,7 +184,7 @@ code.
 - [ ] **Copy** on one card shows "Copied", and the text pastes correctly. **Copy all** copies every section.
 - [ ] **Try again** produces a fresh set of results.
 - [ ] Change the inputs (for example a different tone or platform). The results change to match.
-- [ ] On a phone, after pressing Generate, the page scrolls to the results.
+- [ ] Signed out, the tool shows the sign-up screen instead of the form.
 
 **Limits and errors**
 - [ ] Generate 6 times within a minute. The 6th shows the "generating very quickly" message.
@@ -187,7 +192,7 @@ code.
 - [ ] Typing beyond a field's length limit isn't possible (the character counter stops).
 
 **Privacy and security**
-- [ ] The page source and the browser's Network tab never show the API key. Requests go to `/api/ai-tools/...` only.
+- [ ] The page source and the browser's Network tab never show the Gemini key. The browser only talks to `/api/...` and Supabase Auth; Gemini is called by the server alone.
 - [ ] `/privacy#ai-tools` explains Gemini free-tier data use.
 
 **Automated**

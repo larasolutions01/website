@@ -156,10 +156,16 @@ signals than stock).
 
 ## 8. Location accuracy
 
-No offices, addresses or registration details are published. `LocalBusiness`
-is not used. 🏢 If LARA Solutions has a public business address, set
-`NEXT_PUBLIC_BUSINESS_ADDRESS`, confirm regions in `NEXT_PUBLIC_AREA_SERVED`,
-and only then consider a Google Business Profile and `LocalBusiness` markup.
+✅ The owner-confirmed office address (Shop 10, Bhoomi Acres, Phase 2,
+Hiranandani Estate, Thane West, Thane – 400615, Maharashtra) and phone
+(+91 96194 55461) are published on the Contact page, footer, privacy policy and
+`llms.txt`, and in the Organization markup as a `PostalAddress` + `telephone`.
+They come from one source (`OFFICE_ADDRESS` and `contact.phone` in
+`src/content/site.ts`). Registration details are not published.
+⚙️ Create and verify a **Google Business Profile** with exactly the same name,
+address and phone, and use the same details in directories and social profiles.
+🔭 Once the profile is verified, consider `LocalBusiness`/`ProfessionalService`
+markup with opening hours. `NEXT_PUBLIC_AREA_SERVED` is still unset.
 
 ## 9. Remaining owner tasks
 

@@ -1,25 +1,27 @@
 import Link from "next/link";
-import { Mail, Phone } from "lucide-react";
-import { site, whatsappLink } from "@/content/site";
+import { ArrowUpRight, Mail, MapPin, Phone } from "lucide-react";
+import { mapsLink, site, whatsappLink } from "@/content/site";
 import { services, servicePath } from "@/content/services";
 import { Logo } from "@/components/ui/Logo";
 import { InstagramIcon, LinkedInIcon, WhatsAppIcon } from "@/components/ui/SocialIcons";
 import { NewsletterForm } from "@/components/forms/NewsletterForm";
 import { CookieSettingsLink } from "./CookieSettingsLink";
 
-const company = [
+const company: { label: string; href: string; newTab?: boolean }[] = [
   { label: "About Us", href: "/about" },
   { label: "Industries", href: "/industries" },
   { label: "Our Work", href: "/work" },
   { label: "Insights", href: "/insights" },
-  { label: "Free AI Tools", href: "/ai-tools" },
+  { label: "LARA AI Lab", href: "/ai-lab", newTab: true },
+  { label: "LARA ContainerIQ", href: "/ai-lab/container-iq", newTab: true },
+  { label: "LARA QSR Compass", href: "/ai-lab/qsr-compass", newTab: true },
   { label: "FAQ", href: "/faq" },
   { label: "Contact", href: "/contact" },
 ];
 
 export function Footer() {
   const year = new Date().getFullYear();
-  const { email, phone, whatsapp } = site.contact;
+  const { email, phone, whatsapp, address } = site.contact;
   const { linkedin, instagram } = site.social;
 
   return (
@@ -59,8 +61,18 @@ export function Footer() {
           <ul className="mt-5 space-y-3 text-sm">
             {company.map((c) => (
               <li key={c.href}>
-                <Link href={c.href} className="text-muted transition-colors hover:text-fg">
+                <Link
+                  href={c.href}
+                  {...(c.newTab ? { target: "_blank", rel: "opener" } : {})}
+                  className="inline-flex items-center gap-1 text-muted transition-colors hover:text-fg"
+                >
                   {c.label}
+                  {c.newTab && (
+                    <>
+                      <ArrowUpRight aria-hidden className="size-3.5" />
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </>
+                  )}
                 </Link>
               </li>
             ))}
@@ -93,6 +105,14 @@ export function Footer() {
               <li>
                 <a href={whatsappLink(whatsapp)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-muted hover:text-fg">
                   <WhatsAppIcon className="size-4" /> WhatsApp
+                </a>
+              </li>
+            )}
+            {address && (
+              <li>
+                <a href={mapsLink(address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-2 text-muted hover:text-fg">
+                  <MapPin aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  <address className="not-italic">{address}</address>
                 </a>
               </li>
             )}

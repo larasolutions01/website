@@ -4,13 +4,15 @@ import { PageHero } from "@/components/ui/PageHero";
 import { Section } from "@/components/ui/Section";
 import { Reveal } from "@/components/ui/Reveal";
 import { CaseStudyCard } from "@/components/content/Cards";
+import { PartnerCard } from "@/components/content/PartnerCard";
+import { partners } from "@/content/partners";
 import { CtaBand } from "@/components/content/CtaBand";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
-  title: "Our Work — Case Studies & Solution Scenarios",
+  title: "Our Work & Partners — Case Studies & Solution Scenarios",
   description:
-    "How LARA Solutions approaches AI support, marketing intelligence, demand forecasting, reporting and lead qualification — illustrative scenarios, clearly labelled.",
+    "The partners LARA Solutions works with, and how we approach AI support, marketing intelligence, demand forecasting, reporting and lead qualification — illustrative scenarios, clearly labelled.",
   path: "/work",
 });
 
@@ -25,7 +27,7 @@ export default async function WorkPage() {
         eyebrow="Our Work"
         title="Intelligent solutions,"
         gradientTitle="applied to real problems."
-        intro="Explore how we approach common business challenges — from the problem and the solution to the technology, implementation and lessons learned."
+        intro="Meet the businesses we work with, and explore how we approach common business challenges — from the problem and the solution to the technology, implementation and lessons learned."
         photo="team-laptop"
         crumbs={[
           { name: "Home", path: "/" },
@@ -41,8 +43,26 @@ export default async function WorkPage() {
         </p>
       </PageHero>
 
+      {partners.length > 0 && (
+        <Section labelledBy="partners-title">
+          <div className="mb-8 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+            <h2 id="partners-title" className="text-2xl font-semibold text-fg">
+              Our partners
+            </h2>
+            <p className="text-sm text-muted">Businesses we work with. Each card opens their official website.</p>
+          </div>
+          <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {partners.map((p, i) => (
+              <Reveal as="li" key={p.url} delay={(i % 3) * 0.06}>
+                <PartnerCard partner={p} />
+              </Reveal>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       {clientProjects.length > 0 && (
-        <Section labelledBy="client-title">
+        <Section labelledBy="client-title" theme={partners.length ? "sky" : "light"}>
           <h2 id="client-title" className="mb-8 text-2xl font-semibold text-fg">
             Client projects
           </h2>
@@ -56,7 +76,7 @@ export default async function WorkPage() {
         </Section>
       )}
 
-      <Section labelledBy="scenario-title" theme={clientProjects.length ? "sky" : "light"}>
+      <Section labelledBy="scenario-title" theme={(partners.length > 0) !== (clientProjects.length > 0) ? "sky" : "light"}>
         <div className="mb-8 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <h2 id="scenario-title" className="text-2xl font-semibold text-fg">
             Illustrative solution scenarios

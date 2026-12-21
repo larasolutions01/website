@@ -8,6 +8,7 @@ import type { AiTool, ToolOutput } from "@/lib/ai-tools/registry";
 import { Field, Honeypot, Select, Spinner, TextArea, TextInput } from "@/components/forms/fields";
 import { buttonClasses } from "@/components/ui/Button";
 import { track } from "@/lib/analytics";
+import { laraAiFetch, laraAiSupabase } from "@/lib/lara-ai/supabase-browser";
 import { cn } from "@/lib/utils";
 
 type Status = "idle" | "loading" | "done" | "error";
@@ -108,12 +109,17 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
       else resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     try {
-      const res = await fetch(`/api/ai-tools/${tool.slug}`, {
+      const res = await laraAiFetch(`/api/ai-tools/${tool.slug}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...v, website: honeypot }),
       });
       const data = (await res.json().catch(() => ({}))) as { output?: ToolOutput; error?: string; code?: string; fieldErrors?: Record<string, string> };
+      if (res.status === 401) {
+        // Session ended (signed out elsewhere or expired): back to the sign-in screen.
+        setStatus("idle");
+        await laraAiSupabase()?.auth.signOut();
+        return;
+      }
       if (!res.ok || !data.output) {
         setFieldErrors(data.fieldErrors ?? {});
         setError({ message: data.error ?? "Something went wrong. Please try again.", code: data.code });
@@ -145,7 +151,7 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
   return (
     <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
       {/* Inputs */}
-      <form onSubmit={onSubmit} method="post" noValidate className="card-surface relative space-y-5 rounded-3xl p-6 sm:p-8 lg:sticky lg:top-28 lg:col-span-5">
+      <form onSubmit={onSubmit} method="post" noValidate className="card-surface relative space-y-5 rounded-3xl p-6 sm:p-8 lg:sticky lg:top-24 lg:col-span-5">
         <div className="flex items-center justify-between gap-3">
           <p className="eyebrow">Your brief</p>
           <button type="button" onClick={fillExample} className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline" disabled={loading}>
@@ -186,8 +192,8 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
           )}
         </button>
         <p className="text-xs leading-relaxed text-muted">
-          Free, no sign-up. Powered by Google Gemini — on the free tier Google may use what you enter to improve its products, so please don&apos;t include personal or
-          confidential information. Always review AI-generated text before you use it.{" "}
+          Free with your AI Lab account. Powered by Google Gemini — on the free tier Google may use what you enter to improve its products, so please don&apos;t
+          include personal or confidential information. Always review AI-generated text before you use it.{" "}
           <Link href="/privacy#ai-tools" className="underline hover:text-fg">
             Privacy
           </Link>
@@ -245,7 +251,7 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
                       </p>
                     ) : (
                       lastValues.current &&
-                      !["invalid", "daily_limit", "unavailable"].includes(error.code ?? "") && (
+                      !["invalid", "daily_limit", "unavailable", "auth_required"].includes(error.code ?? "") && (
                         <button type="button" onClick={() => lastValues.current && run(lastValues.current)} className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:underline">
                           <RotateCcw aria-hidden className="size-3.5" /> Try again
                         </button>

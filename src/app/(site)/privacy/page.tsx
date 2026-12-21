@@ -16,7 +16,7 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy Policy" path="/privacy" updated="7 November 2026">
       <p>
         This Privacy Policy explains how {site.legalName} (“LARA Solutions”, “we”, “us”) collects, uses and protects personal information when you visit
-        this website or contact us. [Registered company details and address.]
+        this website or contact us. Our office is at {site.contact.address}.
       </p>
 
       <h2>Information we collect</h2>
@@ -38,14 +38,43 @@ export default function PrivacyPage() {
         </li>
         )}
         <li id="ai-tools">
-          <strong>Free AI tools (LARA AI Tools):</strong> what you type into a tool is sent to Google&apos;s Gemini API solely to generate your result. We do not
-          store your inputs or results. The tools use Gemini&apos;s free tier, under which Google states it may use submitted content to improve its products, so
-          please don&apos;t enter personal, confidential or sensitive information. Your IP address is held briefly in server memory to apply fair-use limits and is
-          not stored.
+          <strong>LARA AI Lab (free tools: ContainerIQ and the AI writing tools):</strong> to use the tools you create one free AI Lab account. We collect your name and email address and, if you choose
+          to give them, your business name, phone/WhatsApp number and newsletter preference. If you sign in with Google, we receive your name and email address
+          from Google. Passwords are handled by our authentication provider, Supabase, which stores them in hashed form; we never see them. Account details are
+          stored with Supabase. We use them to run your account, keep the tools fair and secure, and contact you about the AI Lab or our services (and, only if you
+          opt in, send LARA Solutions updates). You can update your details or permanently delete your account at any time in your AI Lab account settings.
+          What you type into an AI writing tool is sent to Google&apos;s Gemini API solely to generate your result; we do not store your inputs or results. The tools use
+          Gemini&apos;s free tier, under which Google states it may use submitted content to improve its products, so please don&apos;t enter personal,
+          confidential or sensitive information. For each result we record which tool was used, when, whether it succeeded and how many AI tokens it used
+          (never what you typed or the result), linked to your account, to manage fair-use limits and costs. If you delete your account, these records are
+          kept only as anonymous counts.
+        </li>
+        <li id="container-iq">
+          <strong>LARA ContainerIQ (container loading planner):</strong> calculations run in your browser and your cargo details stay on your device. If
+          you upload a document to fill in the cargo (a packing list, spreadsheet, e-mail, photo or any other file), it is read in your browser and is not
+          uploaded. If the package sizes can&apos;t be found in your browser (for example in a photo, a scan or an unusual layout), the document&apos;s
+          text (or, for a photo or scanned PDF, the file itself) is then sent automatically to Google&apos;s Gemini API to pick out the cargo lines
+          &mdash; unless you switch off &ldquo;Check with AI when sizes can&apos;t be found&rdquo; next to the upload box. You can also choose
+          &ldquo;Read it with AI&rdquo; yourself. We
+          don&apos;t store the document or the result; we record only that an AI reading happened, whether it succeeded and how many AI tokens it used. AI
+          reading uses Gemini&apos;s free tier, under which Google states it may use submitted content to improve its products, so please switch it off
+          for confidential documents. Choosing the containers and planning them also runs in your browser. Only if you choose
+          &ldquo;Explain with AI&rdquo; is a summary of its results (the container options, with your cargo names, sizes and weights &mdash; not your files)
+          sent to Gemini for a plain-language explanation, under the same terms. To prevent misuse, AI reading and AI explanations are limited per visitor
+          using your IP address, which is held briefly in server memory and not stored.
+        </li>
+        <li id="qsr-compass">
+          <strong>LARA QSR Compass (restaurant location and feasibility planner):</strong> no account is needed. Everything you enter is calculated in your
+          browser and saved only on your device (in your browser&apos;s local storage) so you can come back to it; use &ldquo;Reset&rdquo; to delete it.
+          Exported files and PDF reports are created on your device. Nothing you enter is sent to us or to any AI service. If you choose to request a
+          consultation, we receive only what you type in that form and, if you tick the box, the short results summary shown to you before sending (no site
+          addresses, rents or financial model); it is handled like any other enquiry.
         </li>
         <li>
           <strong>Technical information:</strong> for security and spam prevention we record your IP address, browser user agent and the referring page
-          with each submission.
+          with each submission. To understand which of our marketing works, enquiries and AI Lab sign-ups also record how you first arrived during that
+          visit: the page you landed on, the website that referred you, any campaign tags in the link and, if you came from a Google ad, Google&apos;s click
+          ID. This is kept in your browser only for the visit and is sent to us only with a form or sign-up.
         </li>
         <li>
           <strong>Analytics:</strong> if enabled, we use analytics tools (such as Google Analytics) to understand how the website is used — only after you opt in through the cookie banner. You can change your choice at any time via “Cookie settings” in the footer.

@@ -1,3 +1,4 @@
+import type { Attribution } from "./attribution";
 /**
  * Consent-aware analytics events (GA4 / GTM).
  *
@@ -35,14 +36,7 @@ export function classifyAiReferrer(referrer: string): string | undefined {
   }
 }
 
-export interface Attribution {
-  landingPage?: string;
-  referrer?: string;
-  aiSource?: string;
-  utmSource?: string;
-  utmMedium?: string;
-  utmCampaign?: string;
-}
+export type { Attribution } from "./attribution";
 
 const KEY = "lara-attribution";
 
@@ -57,22 +51,37 @@ export function readAttribution(): Attribution | undefined {
   }
 }
 
+/**
+ * First-touch attribution from a landing URL (pure, for tests). Includes UTM
+ * tags, the Google Ads click IDs (gclid / gbraid / wbraid) and AI referrers.
+ */
+export function parseAttribution({ search, referrer: rawReferrer, origin, pathname }: { search: string; referrer: string; origin: string; pathname: string }): Attribution {
+  const params = new URLSearchParams(search);
+  const get = (k: string, max: number) => params.get(k)?.trim().slice(0, max) || undefined;
+  const referrer = rawReferrer && !rawReferrer.startsWith(origin) ? rawReferrer.slice(0, 300) : undefined;
+  const utmSource = get("utm_source", 100);
+  const aiSource = (referrer && classifyAiReferrer(referrer)) || (utmSource && /chatgpt|openai|perplexity|copilot|gemini|claude/i.test(utmSource) ? utmSource : undefined);
+  const a: Attribution = {
+    landingPage: pathname.slice(0, 300),
+    referrer,
+    aiSource,
+    utmSource,
+    utmMedium: get("utm_medium", 100),
+    utmCampaign: get("utm_campaign", 100),
+    utmTerm: get("utm_term", 100),
+    utmContent: get("utm_content", 100),
+    gclid: get("gclid", 200),
+    gbraid: get("gbraid", 200),
+    wbraid: get("wbraid", 200),
+  };
+  return Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)) as Attribution;
+}
+
 export function captureAttribution(): Attribution | undefined {
   if (typeof window === "undefined") return undefined;
   const existing = readAttribution();
   if (existing) return existing;
-  const params = new URLSearchParams(window.location.search);
-  const referrer = document.referrer && !document.referrer.startsWith(window.location.origin) ? document.referrer : undefined;
-  const utmSource = params.get("utm_source") ?? undefined;
-  const aiSource = (referrer && classifyAiReferrer(referrer)) || (utmSource && /chatgpt|openai|perplexity|copilot|gemini|claude/i.test(utmSource) ? utmSource : undefined);
-  const a: Attribution = {
-    landingPage: window.location.pathname,
-    referrer: referrer?.slice(0, 300),
-    aiSource,
-    utmSource: utmSource?.slice(0, 100),
-    utmMedium: params.get("utm_medium")?.slice(0, 100) ?? undefined,
-    utmCampaign: params.get("utm_campaign")?.slice(0, 100) ?? undefined,
-  };
+  const a = parseAttribution({ search: window.location.search, referrer: document.referrer, origin: window.location.origin, pathname: window.location.pathname });
   try {
     sessionStorage.setItem(KEY, JSON.stringify(a));
   } catch {

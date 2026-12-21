@@ -166,20 +166,31 @@ describe("Gemini integration (one shared client)", () => {
 });
 
 describe("fair-use limits and daily cap", () => {
-  it("limits bursts per visitor", () => {
+  it("limits bursts per member", () => {
     const g = createUsageGuard({ env: {} });
-    for (let i = 0; i < 5; i++) expect(g.reserve("1.1.1.1").ok).toBe(true);
-    expect(g.reserve("1.1.1.1")).toMatchObject({ ok: false, reason: "burst" });
-    expect(g.reserve("2.2.2.2").ok).toBe(true);
+    for (let i = 0; i < 5; i++) expect(g.reserve("member:a").ok).toBe(true);
+    expect(g.reserve("member:a")).toMatchObject({ ok: false, reason: "burst" });
+    expect(g.reserve("member:b").ok).toBe(true);
+  });
+
+  it("limits each member per day", () => {
+    let t = Date.UTC(2026, 10, 10, 6, 0);
+    const g = createUsageGuard({ env: { AI_TOOLS_USER_DAILY_LIMIT: "2" }, now: () => t });
+    expect(g.reserve("member:a").ok).toBe(true);
+    t += 61_000;
+    expect(g.reserve("member:a").ok).toBe(true);
+    t += 61_000;
+    expect(g.reserve("member:a")).toMatchObject({ ok: false, reason: "member_daily" });
+    expect(g.reserve("member:b").ok).toBe(true);
   });
 
   it("stops at the site-wide daily request limit and resets the next day", () => {
     let t = Date.UTC(2026, 10, 10, 6, 0);
     const g = createUsageGuard({ env: { AI_TOOLS_DAILY_LIMIT: "3" }, now: () => t });
-    for (let i = 0; i < 3; i++) expect(g.reserve(`ip${i}`).ok).toBe(true);
-    expect(g.reserve("ip9")).toMatchObject({ ok: false, reason: "site_daily" });
+    for (let i = 0; i < 3; i++) expect(g.reserve(`member:${i}`).ok).toBe(true);
+    expect(g.reserve("member:9")).toMatchObject({ ok: false, reason: "site_daily" });
     t += 24 * 3600 * 1000;
-    expect(g.reserve("ip9").ok).toBe(true);
+    expect(g.reserve("member:9").ok).toBe(true);
   });
 
   it("stops when the estimated daily spend reaches the budget", () => {
@@ -196,13 +207,28 @@ describe("fair-use limits and daily cap", () => {
   });
 });
 
-describe("POST /api/ai-tools/:tool", () => {
-  let ipCounter = 0;
-  const req = (slug: string, body: unknown, headers: Record<string, string> = {}) =>
+describe("POST /api/ai-tools/:tool (LARA AI members only)", () => {
+  const SUPA = "https://proj.supabase.co";
+  const tokenFor = (id: string) => `test-access-token-for-${id}`;
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  /** Supabase Auth answers for test tokens; every other call gets the Gemini reply. */
+  const routedFetch = (gemini: unknown, geminiStatus = 200, authStatus?: number) =>
+    vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).startsWith(`${SUPA}/auth/v1/user`)) {
+        if (authStatus) return json({ msg: "unavailable" }, authStatus);
+        const m = /test-access-token-for-(\S+)$/.exec(new Headers(init?.headers).get("authorization") ?? "");
+        return m ? json({ id: m[1], email: `${m[1]}@example.com`, app_metadata: { provider: "email" }, user_metadata: {} }) : json({ msg: "invalid JWT" }, 401);
+      }
+      return json(gemini, geminiStatus);
+    });
+  const geminiCalls = (f: ReturnType<typeof routedFetch>) => f.mock.calls.filter(([u]) => String(u).includes("generativelanguage")) as unknown as [string, RequestInit][];
+
+  const req = (slug: string, body: unknown, { member = "member-1", headers = {} }: { member?: string | null; headers?: Record<string, string> } = {}) =>
     POST(
       new Request(`http://localhost/api/ai-tools/${slug}`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": `10.0.0.${++ipCounter}`, host: "localhost", ...headers },
+        headers: { "content-type": "application/json", host: "localhost", ...(member ? { authorization: `Bearer ${tokenFor(member)}` } : {}), ...headers },
         body: typeof body === "string" ? body : JSON.stringify(body),
       }),
       { params: Promise.resolve({ tool: slug }) },
@@ -211,6 +237,8 @@ describe("POST /api/ai-tools/:tool", () => {
   beforeEach(() => {
     resetUsageGuard();
     vi.stubEnv("GEMINI_API_KEY", "test-key");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", SUPA);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -218,29 +246,65 @@ describe("POST /api/ai-tools/:tool", () => {
   });
 
   it.each(aiTools.map((t) => t.slug))("generates a real response for %s via the shared Gemini client", async (slug) => {
-    const f = okFetch(geminiReply(samples[slug]));
+    const f = routedFetch(geminiReply(samples[slug]));
     vi.stubGlobal("fetch", f);
     const res = await req(slug, { ...validInput[slug], website: "" });
     expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json.output.sections.length).toBeGreaterThan(0);
-    const sent = JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    const body = await res.json();
+    expect(body.output.sections.length).toBeGreaterThan(0);
+    const sent = JSON.parse(String(geminiCalls(f)[0]![1].body));
     expect(sent.systemInstruction.parts[0].text).toBe(toolSpecs[slug]!.system); // each tool's own prompt
     expect(sent.contents[0].parts[0].text).toContain("<brief>");
   });
 
+  it("checks the member's token with Supabase Auth (publishable key + Bearer token)", async () => {
+    const f = routedFetch(geminiReply(samples["bio-generator"]));
+    vi.stubGlobal("fetch", f);
+    await req("bio-generator", validInput["bio-generator"]);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${SUPA}/auth/v1/user`);
+    const h = new Headers(init.headers);
+    expect(h.get("apikey")).toBe("sb_publishable_test");
+    expect(h.get("authorization")).toBe(`Bearer ${tokenFor("member-1")}`);
+  });
+
+  it("requires a signed-in member and never calls Gemini otherwise", async () => {
+    const f = routedFetch(geminiReply(samples["bio-generator"]));
+    vi.stubGlobal("fetch", f);
+    const anon = await req("bio-generator", validInput["bio-generator"], { member: null });
+    expect(anon.status).toBe(401);
+    expect((await anon.json()).code).toBe("auth_required");
+    const forged = await req("bio-generator", validInput["bio-generator"], { member: null, headers: { authorization: "Bearer not-a-real-token-at-all-xyz" } });
+    expect(forged.status).toBe(401);
+    expect(geminiCalls(f)).toHaveLength(0);
+  });
+
+  it("says LARA AI is being set up when Supabase isn't configured, and copes with Supabase being down", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubGlobal("fetch", routedFetch(geminiReply(samples["bio-generator"])));
+    const unset = await req("bio-generator", validInput["bio-generator"]);
+    expect(unset.status).toBe(503);
+    expect((await unset.json()).code).toBe("unavailable");
+
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", SUPA);
+    vi.stubGlobal("fetch", routedFetch(geminiReply(samples["bio-generator"]), 200, 500));
+    const down = await req("bio-generator", validInput["bio-generator"]);
+    expect(down.status).toBe(503);
+    expect((await down.json()).code).toBe("auth_unavailable");
+  });
+
   it("returns friendly errors", async () => {
-    vi.stubGlobal("fetch", okFetch(geminiReply(samples["bio-generator"])));
+    vi.stubGlobal("fetch", routedFetch(geminiReply(samples["bio-generator"])));
     expect((await req("nope", {})).status).toBe(404);
     expect((await req("bio-generator", { profession: "" })).status).toBe(400);
     expect((await req("bio-generator", { ...validInput["bio-generator"], website: "spam" })).status).toBe(400);
-    expect((await req("bio-generator", validInput["bio-generator"], { origin: "https://evil.example" })).status).toBe(403);
+    expect((await req("bio-generator", validInput["bio-generator"], { headers: { origin: "https://evil.example" } })).status).toBe(403);
     expect((await req("bio-generator", "x".repeat(9000))).status).toBe(413);
     const invalid = await (await req("bio-generator", { platform: "MySpace", profession: "x" })).json();
     expect(invalid.fieldErrors.platform).toBeTruthy();
   });
 
-  it("says the tools are being set up when no key is configured", async () => {
+  it("says the tools are being set up when no Gemini key is configured", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
     const res = await req("bio-generator", validInput["bio-generator"]);
     expect(res.status).toBe(503);
@@ -248,19 +312,50 @@ describe("POST /api/ai-tools/:tool", () => {
   });
 
   it("shows the friendly daily-limit message when Google's free quota runs out", async () => {
-    vi.stubGlobal("fetch", okFetch({ error: { code: 429 } }, 429));
+    vi.stubGlobal("fetch", routedFetch({ error: { code: 429 } }, 429));
     const res = await req("bio-generator", validInput["bio-generator"]);
     expect(res.status).toBe(429);
-    const json = await res.json();
-    expect(json.code).toBe("daily_limit");
-    expect(json.error).toMatch(/free usage limit/i);
+    const body = await res.json();
+    expect(body.code).toBe("daily_limit");
+    expect(body.error).toMatch(/free usage limit/i);
   });
 
-  it("rate-limits a single visitor", async () => {
-    vi.stubGlobal("fetch", okFetch(geminiReply(samples["bio-generator"])));
+  it("rate-limits per member account, not per network", async () => {
+    vi.stubGlobal("fetch", routedFetch(geminiReply(samples["bio-generator"])));
     const statuses = [];
-    for (let i = 0; i < 6; i++) statuses.push((await req("bio-generator", validInput["bio-generator"], { "x-forwarded-for": "9.9.9.9" })).status);
+    for (let i = 0; i < 6; i++) statuses.push((await req("bio-generator", validInput["bio-generator"], { member: "busy-member" })).status);
     expect(statuses.slice(0, 5).every((s) => s === 200)).toBe(true);
     expect(statuses[5]).toBe(429);
+    expect((await req("bio-generator", validInput["bio-generator"], { member: "other-member" })).status).toBe(200);
+  });
+
+  it("applies the per-member daily limit with a friendly message", async () => {
+    vi.stubEnv("AI_TOOLS_USER_DAILY_LIMIT", "1");
+    resetUsageGuard();
+    vi.stubGlobal("fetch", routedFetch(geminiReply(samples["bio-generator"])));
+    expect((await req("bio-generator", validInput["bio-generator"], { member: "daily-member" })).status).toBe(200);
+    const res = await req("bio-generator", validInput["bio-generator"], { member: "daily-member" });
+    expect(res.status).toBe(429);
+    const body = await res.json();
+    expect(body.code).toBe("daily_limit");
+    expect(body.error).toMatch(/your AI Lab account/i);
+  });
+
+  it("records one usage row per generation (tool, outcome, tokens — no text) for the admin dashboard", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+    const f = routedFetch(geminiReply(samples["bio-generator"]));
+    vi.stubGlobal("fetch", f);
+    expect((await req("bio-generator", validInput["bio-generator"])).status).toBe(200);
+    const usageCall = f.mock.calls.find(([u]) => String(u) === `${SUPA}/rest/v1/lara_ai_usage`) as unknown as [string, RequestInit] | undefined;
+    expect(usageCall).toBeTruthy();
+    const row = JSON.parse(String(usageCall![1].body));
+    expect(row).toMatchObject({ user_id: "member-1", tool: "bio-generator", status: "ok", input_tokens: 200, output_tokens: 320 });
+    expect(JSON.stringify(row)).not.toContain(validInput["bio-generator"]!.profession);
+
+    vi.stubGlobal("fetch", routedFetch({ error: { code: 429 } }, 429));
+    const g = vi.mocked(globalThis.fetch);
+    await req("bio-generator", validInput["bio-generator"], { member: "member-2" });
+    const failed = g.mock.calls.find(([u]) => String(u).endsWith("/rest/v1/lara_ai_usage")) as unknown as [string, RequestInit];
+    expect(JSON.parse(String(failed[1].body))).toMatchObject({ user_id: "member-2", status: "daily_limit", input_tokens: 0 });
   });
 });

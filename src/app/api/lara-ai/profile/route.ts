@@ -3,6 +3,7 @@ import { AUTH_MESSAGES, reply } from "@/lib/lara-ai/server/respond";
 import { fieldErrorsOf, profileFromMetadata, profileSchema } from "@/lib/lara-ai/profile";
 import { deliverLead } from "@/lib/server/leads";
 import { clientIp } from "@/lib/rate-limit";
+import { cleanAttribution } from "@/lib/attribution";
 
 /**
  * GET /api/lara-ai/profile — the signed-in member's profile (null until completed),
@@ -46,7 +47,10 @@ export async function PUT(request: Request) {
   } catch {
     return reply(400, { error: "Invalid request.", code: "invalid" });
   }
-  const parsed = profileSchema.safeParse(body);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return reply(400, { error: "Invalid request.", code: "invalid" });
+  // How they arrived travels next to the profile fields (it isn't part of the profile itself).
+  const { attribution: sentAttribution, ...fields } = body as Record<string, unknown>;
+  const parsed = profileSchema.safeParse(fields);
   if (!parsed.success) return reply(400, { error: "Please check the highlighted fields.", code: "invalid", fieldErrors: fieldErrorsOf(parsed.error) });
 
   try {
@@ -61,7 +65,10 @@ export async function PUT(request: Request) {
           company: profile.businessName || undefined,
           phone: profile.phone || undefined,
           message: "Created a free LARA AI account.",
-          details: { newsletter: profile.newsletter, signupMethod: profile.signupMethod },
+          details: (() => {
+            const attribution = cleanAttribution(sentAttribution) ?? cleanAttribution(auth.user.metadata.signup_attribution);
+            return { newsletter: profile.newsletter, signupMethod: profile.signupMethod, ...(attribution ? { attribution } : {}) };
+          })(),
           consent: true,
           meta: { ip: clientIp(request.headers), userAgent: request.headers.get("user-agent") ?? undefined, referer: request.headers.get("referer") ?? undefined },
         });

@@ -60,9 +60,11 @@ export function ExternalButtonLink({
   size,
   className,
   arrow,
-}: { href: string; children: ReactNode; variant?: Variant; size?: Size; className?: string; arrow?: boolean }) {
+  sameSite = false,
+}: { href: string; children: ReactNode; variant?: Variant; size?: Size; className?: string; arrow?: boolean; sameSite?: boolean }) {
+  // Own-site pages (e.g. LARA AI) keep the opener so the new tab inherits this visit's attribution.
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={buttonClasses({ variant, size, className })}>
+    <a href={href} target="_blank" rel={sameSite ? "opener" : "noopener noreferrer"} className={buttonClasses({ variant, size, className })}>
       {children}
       {arrow && <Arrow />}
     </a>

@@ -1,9 +1,10 @@
 /**
  * Central, editable site configuration.
  *
- * Contact details, booking links and social profiles are read from public
- * environment variables so they are never hard-coded. Anything left empty is
- * simply hidden from the UI — nothing is invented.
+ * Contact details, booking links and social profiles come from public
+ * environment variables, with owner-confirmed defaults for email, phone and
+ * the office address. Anything without a confirmed value is simply hidden from
+ * the UI — nothing is invented.
  */
 
 const env = (value: string | undefined) => (value && value.trim().length > 0 ? value.trim() : undefined);
@@ -17,6 +18,26 @@ function resolveSiteUrl() {
   if (explicit) return explicit.replace(/\/$/, "");
   return process.env.NODE_ENV === "production" ? PRODUCTION_URL : "http://localhost:3000";
 }
+
+/**
+ * Office address, confirmed by the owner (12 November 2026). Shown on the
+ * Contact page, footer and privacy policy, and used in structured data. Keep the
+ * name, address and phone identical everywhere (Google Business Profile,
+ * directories, social profiles) — consistency helps local search.
+ */
+export const OFFICE_ADDRESS = {
+  streetAddress: "Shop 10, Bhoomi Acres, Phase 2, Hiranandani Estate, Thane West",
+  addressLocality: "Thane",
+  addressRegion: "Maharashtra",
+  postalCode: "400615",
+  addressCountry: "IN",
+} as const;
+
+/** One-line address for display. */
+export const formatAddress = (a: typeof OFFICE_ADDRESS = OFFICE_ADDRESS) => `${a.streetAddress}, ${a.addressLocality} – ${a.postalCode}, ${a.addressRegion}, India`;
+
+/** Google Maps search for an address (opens Maps; no API key needed). */
+export const mapsLink = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
 export const site = {
   /** Official business name — use exactly this everywhere. */
@@ -45,14 +66,16 @@ export const site = {
     .map((s) => s.trim())
     .filter(Boolean),
   contact: {
-    email: env(process.env.NEXT_PUBLIC_CONTACT_EMAIL) ?? "larasolutions01@gmail.com",
-    phone: env(process.env.NEXT_PUBLIC_CONTACT_PHONE),
+    email: env(process.env.NEXT_PUBLIC_CONTACT_EMAIL) ?? "info@larasolutions.co.in",
+    phone: env(process.env.NEXT_PUBLIC_CONTACT_PHONE) ?? "+91 96194 55461",
     whatsapp: env(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER), // digits only, international format
     bookingUrl: env(process.env.NEXT_PUBLIC_BOOKING_URL), // e.g. a Calendly scheduling link
-    address: env(process.env.NEXT_PUBLIC_BUSINESS_ADDRESS),
+    /** Display line; edit OFFICE_ADDRESS above to change it (structured data uses the same source). */
+    address: formatAddress(),
+    postalAddress: OFFICE_ADDRESS,
   },
   social: {
-    linkedin: env(process.env.NEXT_PUBLIC_LINKEDIN_URL),
+    linkedin: env(process.env.NEXT_PUBLIC_LINKEDIN_URL) ?? "https://www.linkedin.com/company/larasolutions01/",
     instagram: env(process.env.NEXT_PUBLIC_INSTAGRAM_URL),
   },
   messaging: [

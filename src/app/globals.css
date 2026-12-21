@@ -317,3 +317,21 @@
 @media (pointer: coarse) {
   .cursor-follower { display: none !important; }
 }
+
+/* ContainerIQ: cargo blocks appear in loading order (fades in place; no transform left behind). */
+@keyframes ciq-drop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ciq-drop {
+  animation: ciq-drop 0.32s ease-out backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ciq-drop {
+    animation: none;
+  }
+}

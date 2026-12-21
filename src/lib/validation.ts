@@ -78,6 +78,24 @@ export const assistantLeadSchema = z.object({
   consent,
 });
 
+export const qsrStageOptions = ["Planning my first outlet", "Opening another outlet", "Relocating an outlet", "Growing an existing outlet"] as const;
+
+/** LARA QSR Compass consultation request. `summary` is sent only if the visitor opts in. */
+export const qsrConsultSchema = z.object({
+  fullName: trimmed(2, 120, "Name"),
+  company: optionalText(160),
+  email,
+  phone,
+  city: trimmed(2, 80, "City"),
+  concept: trimmed(2, 160, "QSR concept"),
+  stage: z.enum(qsrStageOptions, { error: "Please choose your current stage." }),
+  challenge: trimmed(10, 2000, "Main challenge"),
+  consent,
+  shareSummary: z.boolean().default(false),
+  summary: z.string().trim().max(1200).optional(),
+});
+export type QsrConsultInput = z.input<typeof qsrConsultSchema>;
+
 export const newsletterSchema = z.object({
   email,
   consent,

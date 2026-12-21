@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from "@supabase/supabase-js";
 import { laraAiFetch, laraAiSupabase } from "@/lib/lara-ai/supabase-browser";
 import type { LaraAiProfile, ProfileInput } from "@/lib/lara-ai/profile";
-import { track } from "@/lib/analytics";
+import { readAttribution, track } from "@/lib/analytics";
 
 export type AuthStatus = "unconfigured" | "loading" | "signed_out" | "signed_in";
 
@@ -93,7 +93,7 @@ export function LaraAuthProvider({ children }: { children: ReactNode }) {
         let profile = data.profile ?? null;
         // Signed up with the LARA AI form: create the profile from those details without asking again.
         if (!profile && data.prefill) {
-          const saved = await laraAiFetch("/api/lara-ai/profile", { method: "PUT", body: JSON.stringify(data.prefill) });
+          const saved = await laraAiFetch("/api/lara-ai/profile", { method: "PUT", body: JSON.stringify({ ...data.prefill, attribution: readAttribution() }) });
           if (saved.ok) {
             profile = ((await saved.json()) as { profile: LaraAiProfile }).profile;
             track("lara_ai_signup", { method: "email" });

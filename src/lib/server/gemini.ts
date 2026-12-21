@@ -62,13 +62,15 @@ interface CallOptions {
   maxOutputTokens: number;
   /** When set, Gemini must answer with JSON matching this schema. */
   schema?: Record<string, unknown>;
+  /** Files sent with the last user turn (e.g. a PDF), base64-encoded. */
+  attachments?: { mimeType: string; data: string }[];
   timeoutMs?: number;
   env?: Env;
   fetchImpl?: typeof fetch;
 }
 
 /** Shared request/response handling: returns the answer text (thoughts removed). */
-async function callGemini({ system, turns, maxOutputTokens, schema, timeoutMs = 9000, env = process.env, fetchImpl = fetch }: CallOptions) {
+async function callGemini({ system, turns, maxOutputTokens, schema, attachments, timeoutMs = 9000, env = process.env, fetchImpl = fetch }: CallOptions) {
   const key = env.GEMINI_API_KEY?.trim();
   if (!key) throw new AiToolError("not_configured", "GEMINI_API_KEY is not set");
   const model = env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
@@ -88,7 +90,10 @@ async function callGemini({ system, turns, maxOutputTokens, schema, timeoutMs = 
     },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
-      contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
+      contents: turns.map((t, i) => ({
+        role: t.role,
+        parts: [...(i === turns.length - 1 && attachments?.length ? attachments.map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } })) : []), { text: t.text }],
+      })),
       generationConfig: {
         maxOutputTokens,
         ...(schema ? { responseMimeType: "application/json", responseJsonSchema: schema } : {}),

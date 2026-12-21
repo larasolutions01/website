@@ -61,11 +61,11 @@ export interface TeamMember {
 export const team: TeamMember[] = [
   {
     name: "Agastya L Shetty",
-    role: "Founder & CEO",
+    role: "Co-Founder & CEO",
     founder: true,
     image: "/team/agastya-l-shetty.webp",
-    imageAlt: "Agastya L Shetty, Founder & CEO of LARA Solutions, standing with arms folded in a modern office",
-    bio: "Agastya L Shetty founded LARA Solutions to help businesses turn the promise of AI and digital technology into practical, measurable results. As Founder & CEO, Agastya brings strategy, technology, marketing and operations together — starting every engagement from the business problem, then shaping the right mix of people, process and AI to solve it.",
+    imageAlt: "Agastya L Shetty, Co-Founder & CEO of LARA Solutions, standing with arms folded in a modern office",
+    bio: "Agastya L Shetty founded LARA Solutions to help businesses turn the promise of AI and digital technology into practical, measurable results. As Co-Founder & CEO, Agastya brings strategy, technology, marketing and operations together — starting every engagement from the business problem, then shaping the right mix of people, process and AI to solve it.",
     strengths: [
       { title: "Strategy & growth", body: "Connecting business goals to clear, prioritised roadmaps that teams can act on." },
       { title: "AI & automation", body: "Finding where AI and automation genuinely save time and improve decisions — and where they don’t." },

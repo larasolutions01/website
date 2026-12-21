@@ -63,7 +63,7 @@ export const aiTools: AiTool[] = [
       { name: "platform", label: "Platform", type: "select", required: true, maxLength: 40, options: PLATFORMS_SOCIAL },
       { name: "tone", label: "Tone", type: "select", required: true, maxLength: 40, options: ["Professional", "Friendly", "Witty", "Inspirational", "Bold", "Casual"] },
     ],
-    seo: { title: "Free AI Caption Generator with Hashtags", description: "Free AI caption generator for Instagram, LinkedIn, Facebook and more. Get three captions with relevant hashtags in seconds — no sign-up." },
+    seo: { title: "Free AI Caption Generator with Hashtags", description: "Free AI caption generator for Instagram, LinkedIn, Facebook and more. Get three captions with relevant hashtags in seconds, free." },
   },
   {
     slug: "email-writer",
@@ -145,4 +145,4 @@ export const aiTools: AiTool[] = [
 ];
 
 export const getTool = (slug: string) => aiTools.find((t) => t.slug === slug);
-export const toolPath = (slug: string) => `/ai-tools/${slug}`;
+export const toolPath = (slug: string) => `/ai-lab/${slug}`;

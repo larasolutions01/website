@@ -33,10 +33,13 @@ export function pageMetadata({
   modifiedTime,
   noIndex,
   image,
+  absoluteTitle = false,
 }: {
   title: string;
   description: string;
   path: string;
+  /** Use the title exactly as given (no " | LARA Solutions" suffix) — for titles that already name the product. */
+  absoluteTitle?: boolean;
   type?: "website" | "article";
   publishedTime?: string;
   modifiedTime?: string;
@@ -45,12 +48,13 @@ export function pageMetadata({
   image?: { url: string; width?: number; height?: number; alt?: string };
 }): Metadata {
   const img = image ?? { url: "/opengraph-image", width: 1200, height: 630, alt: `${site.name} — ${site.tagline}` };
+  const fullTitle = absoluteTitle ? title : `${title} | ${site.name}`;
   return {
-    title,
+    title: absoluteTitle ? { absolute: title } : title,
     description,
     alternates: { canonical: path },
     openGraph: {
-      title: `${title} | ${site.name}`,
+      title: fullTitle,
       description,
       url: path,
       siteName: site.name,
@@ -60,7 +64,7 @@ export function pageMetadata({
       ...(publishedTime ? { publishedTime } : {}),
       ...(modifiedTime ? { modifiedTime } : {}),
     },
-    twitter: { card: "summary_large_image", title: `${title} | ${site.name}`, description, images: [img.url] },
+    twitter: { card: "summary_large_image", title: fullTitle, description, images: [img.url] },
     ...(noIndex ? { robots: { index: false, follow: true } } : {}),
   };
 }
@@ -80,6 +84,7 @@ export function organizationJsonLd() {
     ...(founder ? { founder: { "@id": FOUNDER_ID } } : {}),
     ...(site.contact.email ? { email: site.contact.email } : {}),
     ...(site.contact.phone ? { telephone: site.contact.phone } : {}),
+    address: { "@type": "PostalAddress", ...site.contact.postalAddress },
     ...(sameAs.length ? { sameAs } : {}),
     ...(site.areaServed.length ? { areaServed: site.areaServed.map((name) => ({ "@type": "Place", name })) } : {}),
     contactPoint: [
