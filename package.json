@@ -4,16 +4,21 @@
   "private": true,
   "description": "LARA Solutions — AI-driven digital services and business transformation website.",
   "scripts": {
-    "dev": "next dev",
     "build": "next build",
+    "dev": "next dev",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "indexnow": "node scripts/indexnow.mjs",
-    "netlify:upload": "node scripts/make-netlify-upload.mjs"
+    "netlify:upload": "node scripts/make-netlify-upload.mjs",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
     "@react-three/fiber": "9.8.2",
     "@supabase/supabase-js": "^2.119.0",
     "fflate": "0.8.3",
@@ -40,6 +45,7 @@
     "@types/three": "0.187.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vitest": "3.2.7"
+    "vitest": "3.2.7",
+    "wrangler": "^4.176.1"
   }
 }
