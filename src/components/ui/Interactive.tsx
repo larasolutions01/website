@@ -1,16 +1,21 @@
 "use client";
 
-import { motion, useMotionValue, useSpring, useReducedMotion } from "motion/react";
+import { motion, useMotionValue, useSpring, useReducedMotion, useTransform, type MotionStyle } from "motion/react";
 import { useCallback, type ReactNode, type PointerEvent } from "react";
 import { cn } from "@/lib/utils";
 
-/** Subtle magnetic pull toward the cursor (desktop pointer only). */
+/**
+ * Magnetic pull toward the cursor (desktop pointer only). The button follows the pointer and its
+ * label (`.magnet-label`, rendered by the Button components) travels a little further, for depth.
+ */
 export function Magnetic({ children, strength = 0.25, className }: { children: ReactNode; strength?: number; className?: string }) {
   const reduce = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const sx = useSpring(x, { stiffness: 220, damping: 18, mass: 0.4 });
   const sy = useSpring(y, { stiffness: 220, damping: 18, mass: 0.4 });
+  const lx = useTransform(sx, (v) => `${(v * 0.45).toFixed(2)}px`);
+  const ly = useTransform(sy, (v) => `${(v * 0.45).toFixed(2)}px`);
 
   const onMove = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
@@ -25,7 +30,7 @@ export function Magnetic({ children, strength = 0.25, className }: { children: R
   return (
     <motion.div
       className={cn("inline-block", className)}
-      style={{ x: sx, y: sy }}
+      style={{ x: sx, y: sy, "--magnet-x": lx, "--magnet-y": ly } as MotionStyle}
       onPointerMove={onMove}
       onPointerLeave={() => {
         x.set(0);

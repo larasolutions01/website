@@ -162,9 +162,11 @@ export function CinematicHero() {
                 Transform My Business
               </ButtonLink>
             </Magnetic>
-            <ButtonLink href="#ecosystem" variant="glass" size="lg">
-              Discover Our Solutions
-            </ButtonLink>
+            <Magnetic strength={0.2}>
+              <ButtonLink href="#ecosystem" variant="glass" size="lg" className="w-full sm:w-auto">
+                Discover Our Solutions
+              </ButtonLink>
+            </Magnetic>
           </motion.div>
         </div>
       </motion.div>

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { LogOut, Trash2 } from "lucide-react";
 import { Field, Spinner, TextInput } from "@/components/forms/fields";
 import { buttonClasses } from "@/components/ui/Button";
+import { HoldToConfirm } from "@/components/ui/HoldToConfirm";
 import { laraAiFetch, laraAiSupabase } from "@/lib/lara-ai/supabase-browser";
 import { PASSWORD_MIN } from "@/lib/lara-ai/config";
 import { track } from "@/lib/analytics";
@@ -96,15 +97,22 @@ function DeleteSection() {
       </Field>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={remove} disabled={typed.trim() !== "DELETE" || busy} className={buttonClasses({ className: "bg-danger hover:bg-danger" })}>
-          {busy ? (
-            <>
-              <Spinner /> Deleting…
-            </>
-          ) : (
-            "Delete permanently"
-          )}
-        </button>
+        {busy ? (
+          <button type="button" disabled className={buttonClasses({ className: "bg-danger hover:bg-danger" })}>
+            <Spinner /> Deleting…
+          </button>
+        ) : (
+          <HoldToConfirm
+            onConfirm={remove}
+            confirmMessage="Permanently delete your AI Lab account? This can't be undone."
+            disabled={typed.trim() !== "DELETE"}
+            doneLabel="Deleting…"
+            fillClassName="bg-black/25"
+            className={buttonClasses({ className: "bg-danger hover:bg-danger" })}
+          >
+            Hold to delete permanently
+          </HoldToConfirm>
+        )}
         <button type="button" onClick={() => (setOpen(false), setTyped(""), setError(""))} className={buttonClasses({ variant: "secondary" })}>
           Cancel
         </button>

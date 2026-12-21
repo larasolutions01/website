@@ -6,6 +6,7 @@ import { AUDIENCES, CRITERIA, CRITERION_ORDER, DAYPARTS, DAYPART_HOURS, DAYPART_
 import { BAND_LABEL, DEFAULT_WEIGHTS, RENT_RATIO_BAD, RENT_RATIO_GOOD, type SiteResult } from "@/lib/qsr-compass/sites";
 import { emptySite } from "@/lib/qsr-compass/defaults";
 import type { CriterionId, Site } from "@/lib/qsr-compass/types";
+import { HoldToConfirm } from "@/components/ui/HoldToConfirm";
 import { cn } from "@/lib/utils";
 import type { StepProps } from "./ProfileStep";
 import { Badge, Callout, Card, CheckField, Chips, EvidenceBadge, NumField, RatingField, SelectField, Segmented, StepHeader, TextField, type Tone } from "../ui";
@@ -161,10 +162,10 @@ export function SitesStep({ a, r, update }: StepProps) {
           </button>
         )}
         {a.sites.length > 1 && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!window.confirm(`Remove ${site.name || "this site"}?`)) return;
+          <HoldToConfirm
+            key={site.id}
+            confirmMessage={`Remove ${site.name || "this site"}?`}
+            onConfirm={() => {
               update((d) => {
                 d.sites.splice(idx, 1);
                 if (d.focusSiteId === site.id) d.focusSiteId = "";
@@ -172,10 +173,11 @@ export function SitesStep({ a, r, update }: StepProps) {
               });
               setActive(0);
             }}
+            doneLabel="Removed"
             className="ml-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-muted hover:text-danger"
           >
-            <Trash2 aria-hidden className="size-4" /> Remove this site
-          </button>
+            <Trash2 aria-hidden className="size-4" /> Hold to remove this site
+          </HoldToConfirm>
         )}
       </div>
 

@@ -313,6 +313,35 @@
 .prose-lara th, .prose-lara td { border: 1px solid var(--line); padding: 0.6em 0.85em; text-align: left; vertical-align: top; min-width: 7.5rem; }
 .prose-lara tbody th, .prose-lara td:first-child { color: var(--fg); font-weight: 500; }
 
+/* ── Micro-interactions ─────────────────────────────────────── */
+/* Magnetic buttons: the label drifts further than the button (vars set by <Magnetic>). */
+.magnet-label { translate: var(--magnet-x, 0px) var(--magnet-y, 0px); }
+
+/* Skeleton placeholder with a travelling shimmer (static under reduced motion). */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--section-tint);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.theme-dark .skeleton::after,
+.theme-bright .skeleton::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.08), transparent);
+}
+@keyframes skeleton-shimmer {
+  to { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after { animation: none; display: none; }
+}
+
 /* Custom cursor label (desktop, fine pointer only) */
 @media (pointer: coarse) {
   .cursor-follower { display: none !important; }

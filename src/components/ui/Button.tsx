@@ -36,6 +36,16 @@ function Arrow() {
   return <ArrowRight aria-hidden className="size-4 transition-transform duration-300 group-hover/btn:translate-x-1" />;
 }
 
+/** Button content; inside <Magnetic> it drifts a little further than the button itself. */
+function Label({ children, arrow }: { children: ReactNode; arrow?: boolean }) {
+  return (
+    <span className="magnet-label inline-flex items-center justify-center gap-2">
+      {children}
+      {arrow && <Arrow />}
+    </span>
+  );
+}
+
 export function ButtonLink({
   href,
   children,
@@ -47,8 +57,7 @@ export function ButtonLink({
 }: { href: string; children: ReactNode; variant?: Variant; size?: Size; className?: string; arrow?: boolean } & Omit<ComponentProps<typeof Link>, "href" | "className">) {
   return (
     <Link href={href} className={buttonClasses({ variant, size, className })} {...rest}>
-      {children}
-      {arrow && <Arrow />}
+      <Label arrow={arrow}>{children}</Label>
     </Link>
   );
 }
@@ -65,8 +74,7 @@ export function ExternalButtonLink({
   // Own-site pages (e.g. LARA AI) keep the opener so the new tab inherits this visit's attribution.
   return (
     <a href={href} target="_blank" rel={sameSite ? "opener" : "noopener noreferrer"} className={buttonClasses({ variant, size, className })}>
-      {children}
-      {arrow && <Arrow />}
+      <Label arrow={arrow}>{children}</Label>
     </a>
   );
 }
@@ -81,8 +89,7 @@ export function Button({
 }: { variant?: Variant; size?: Size; arrow?: boolean } & ComponentProps<"button">) {
   return (
     <button className={buttonClasses({ variant, size, className })} {...rest}>
-      {children}
-      {arrow && <Arrow />}
+      <Label arrow={arrow}>{children}</Label>
     </button>
   );
 }

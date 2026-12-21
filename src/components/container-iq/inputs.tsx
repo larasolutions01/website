@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
+import { Switch } from "@/components/ui/Switch";
 import { cn } from "@/lib/utils";
 
 const control = "w-full rounded-lg border bg-white px-3 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 disabled:bg-section-tint disabled:text-muted";
@@ -69,7 +70,7 @@ export const inputClass = control;
 export function Toggle({ id, label, checked, onChange, disabled }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <label htmlFor={id} className={cn("inline-flex cursor-pointer items-center gap-2 text-xs text-body", disabled && "cursor-not-allowed opacity-60")}>
-      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="size-4 cursor-pointer accent-electric" />
+      <Switch id={id} checked={checked} disabled={disabled} onChange={onChange} />
       {label}
     </label>
   );

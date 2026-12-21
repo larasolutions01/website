@@ -1,15 +1,14 @@
 "use client";
 
-import { Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { InsightMeta } from "@/lib/content";
+import { ExpandingSearch } from "@/components/ui/ExpandingSearch";
+import { PillGroup } from "@/components/ui/PillGroup";
 import { InsightCard } from "./Cards";
-import { cn } from "@/lib/utils";
 
 export function InsightsExplorer({ articles, categories }: { articles: InsightMeta[]; categories: readonly string[] }) {
   const [category, setCategory] = useState<string>("All");
   const [query, setQuery] = useState("");
-
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -26,43 +25,16 @@ export function InsightsExplorer({ articles, categories }: { articles: InsightMe
   return (
     <div>
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-        <div role="group" aria-label="Filter by category" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
-          {["All", ...categories].map((c) => {
-            return (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={category === c}
-                onClick={() => setCategory(c)}
-                className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm transition-colors",
-                  category === c ? "border-accent/60 bg-accent/15 text-fg" : "border-line-strong text-body hover:text-fg",
-                )}
-              >
-                {c}
-              </button>
-            );
-          })}
-        </div>
-        <div className="relative w-full lg:max-w-xs">
-          <label htmlFor="insight-search" className="sr-only">
-            Search insights
-          </label>
-          <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <input
-            id="insight-search"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search articles…"
-            className="w-full rounded-full border border-line-strong bg-card py-2.5 pl-11 pr-10 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none"
-          />
-          {query && (
-            <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted hover:text-fg">
-              <X aria-hidden className="size-4" />
-            </button>
-          )}
-        </div>
+        <PillGroup
+          label="Filter by category"
+          options={["All", ...categories].map((c) => ({ value: c, label: c }))}
+          value={category}
+          onChange={setCategory}
+          className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
+          itemClassName="border border-line-strong px-3.5 py-1.5 text-sm"
+          activePillClassName="bg-accent/15 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_60%,transparent)]"
+        />
+        <ExpandingSearch id="insight-search" label="Search insights" placeholder="Search articles…" value={query} onChange={setQuery} className="w-full lg:max-w-xs" />
       </div>
 
       <p className="sr-only" aria-live="polite">

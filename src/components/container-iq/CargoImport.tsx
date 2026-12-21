@@ -9,6 +9,7 @@ import { AI_FILE_TYPES, AI_LIMITS } from "@/lib/container-iq/import/ai";
 import { MAX_FILE_MB, type AiFile } from "@/lib/container-iq/import/read-file";
 import type { Table } from "@/lib/container-iq/import/readers";
 import { track } from "@/lib/analytics";
+import { Switch } from "@/components/ui/Switch";
 import { cn } from "@/lib/utils";
 import { ColumnMapper } from "./ColumnMapper";
 import { fmt } from "./viz";
@@ -286,7 +287,7 @@ export function CargoImport({ hasCargo, onApply }: { hasCargo: boolean; onApply:
             Any format — PDF, Excel, CSV, Word, OpenDocument, RTF, web page, e-mail (.eml, .msg), ZIP or a photo — up to {MAX_FILE_MB} MB. Read in your browser first.
           </p>
           <label className="flex max-w-xl cursor-pointer items-start gap-2 text-left text-xs text-body">
-            <input type="checkbox" checked={autoAi} onChange={(e) => toggleAutoAi(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-electric" />
+            <Switch checked={autoAi} onChange={toggleAutoAi} className="mt-px" />
             <span>
               <strong className="font-semibold text-fg">Check with AI when sizes can&apos;t be found</strong> — photos, scans and unusual layouts are then read by Google Gemini. LARA Solutions doesn&apos;t store
               them, but on Gemini&apos;s free tier Google may use them to improve its products, so switch this off for confidential documents.{" "}

@@ -37,15 +37,17 @@ export function CtaBand({
                   {primaryLabel}
                 </ButtonLink>
               </Magnetic>
-              {site.contact.bookingUrl ? (
-                <ExternalButtonLink href={site.contact.bookingUrl} size="lg" variant="glass">
-                  Book a Discovery Call
-                </ExternalButtonLink>
-              ) : (
-                <ButtonLink href="/opportunity-finder" size="lg" variant="glass">
-                  Discover Your AI Advantage
-                </ButtonLink>
-              )}
+              <Magnetic strength={0.2}>
+                {site.contact.bookingUrl ? (
+                  <ExternalButtonLink href={site.contact.bookingUrl} size="lg" variant="glass">
+                    Book a Discovery Call
+                  </ExternalButtonLink>
+                ) : (
+                  <ButtonLink href="/opportunity-finder" size="lg" variant="glass">
+                    Discover Your AI Advantage
+                  </ButtonLink>
+                )}
+              </Magnetic>
             </div>
           </Reveal>
         </div>

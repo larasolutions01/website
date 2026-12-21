@@ -3,6 +3,7 @@
 import { Eraser, PackagePlus, Plus, Trash2 } from "lucide-react";
 import { blankCargo, CARGO_CATEGORIES, LIMITS, type CargoCategory, type CargoErrors, type CargoItem } from "@/lib/container-iq/cargo";
 import { cbmPerItem } from "@/lib/container-iq/cbm";
+import { HoldToConfirm } from "@/components/ui/HoldToConfirm";
 import { cn } from "@/lib/utils";
 import { FieldError, inputClass, NumberInput, Toggle } from "./inputs";
 import { cargoStyle, fmt } from "./viz";
@@ -39,9 +40,14 @@ export function CargoPanel({
             <PackagePlus aria-hidden className="size-4" /> Load example shipment
           </button>
           {items.length > 0 && (
-            <button type="button" onClick={() => onChange([])} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3.5 py-2 text-xs font-semibold text-body hover:border-danger hover:text-danger">
-              <Eraser aria-hidden className="size-4" /> Clear all
-            </button>
+            <HoldToConfirm
+              onConfirm={() => onChange([])}
+              confirmMessage="Remove every cargo line?"
+              doneLabel="Cleared"
+              className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3.5 py-2 text-xs font-semibold text-body hover:border-danger hover:text-danger"
+            >
+              <Eraser aria-hidden className="size-4" /> Hold to clear all
+            </HoldToConfirm>
           )}
         </div>
       </div>

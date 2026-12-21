@@ -3,6 +3,7 @@
 import { CHANNELS, CHANNEL_ORDER } from "@/lib/qsr-compass/options";
 import type { Channel } from "@/lib/qsr-compass/types";
 import type { StepProps } from "./steps/ProfileStep";
+import { Switch } from "@/components/ui/Switch";
 import { NumField, inr } from "./ui";
 import { cn } from "@/lib/utils";
 
@@ -81,10 +82,7 @@ export function UnitEconomics({ a, r, update, showShare }: Pick<StepProps, "a" |
         <NumField label="Other per-order costs" prefix="₹" value={f.otherPerOrder} onChange={(v) => update((d) => void (d.finance.otherPerOrder = v))} />
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <label className="inline-flex items-center gap-2 text-body">
-          <input type="checkbox" className="size-4 accent-electric" checked={f.pricesIncludeGst} onChange={(e) => update((d) => void (d.finance.pricesIncludeGst = e.target.checked))} />
-          Menu prices include GST
-        </label>
+        <Switch className="text-body" label="Menu prices include GST" checked={f.pricesIncludeGst} onChange={(v) => update((d) => void (d.finance.pricesIncludeGst = v))} />
         {f.pricesIncludeGst && <NumField label="GST rate" suffix="%" className="w-32" value={f.gstPct} max={40} onChange={(v) => update((d) => void (d.finance.gstPct = v))} />}
         <p className="text-xs text-muted">GST collected is passed to the government, so it is removed from revenue. Confirm your rate and input-credit position with your accountant.</p>
       </div>

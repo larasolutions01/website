@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, Menu, Sparkles, X, ArrowUpRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { aiLabLink, mainNav, type NavItem } from "@/content/navigation";
 import { services, servicePath } from "@/content/services";
 import { Logo } from "@/components/ui/Logo";
 import { ButtonLink } from "@/components/ui/Button";
 import { Magnetic } from "@/components/ui/Interactive";
 import { ServiceIcon } from "@/components/ui/ServiceIcon";
+import { originFrom } from "@/lib/ui-effects";
 import { cn } from "@/lib/utils";
 
 function isActive(pathname: string, href: string) {
@@ -51,6 +52,7 @@ export function Header() {
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverOpenedAt = useRef(0);
   const navRef = useRef<HTMLElement>(null);
+  const burgerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -144,21 +146,14 @@ export function Header() {
                     </div>
                     <AnimatePresence>
                       {open && (
-                        <motion.div
-                          id={id}
-                          initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                          className={cn("absolute left-1/2 top-full mt-3 -translate-x-1/2", item.href === "/solutions" ? "w-[min(92vw,720px)]" : "w-[min(92vw,430px)]")}
-                        >
+                        <DropdownPanel id={id} className={cn("absolute left-1/2 top-full mt-3 -translate-x-1/2", item.href === "/solutions" ? "w-[min(92vw,720px)]" : "w-[min(92vw,430px)]")}>
                           <div
                             className="ring-gradient overflow-hidden rounded-2xl border border-line p-3 shadow-2xl shadow-black/60 backdrop-blur-xl"
                             style={{ background: "rgb(8 20 39 / 0.97)" }}
                           >
                             <SolutionsPanel />
                           </div>
-                        </motion.div>
+                        </DropdownPanel>
                       )}
                     </AnimatePresence>
                   </li>
@@ -199,6 +194,7 @@ export function Header() {
             </ButtonLink>
           </Magnetic>
           <button
+            ref={burgerRef}
             type="button"
             className="inline-flex size-10 items-center justify-center rounded-full border border-line-strong text-fg lg:hidden"
             aria-expanded={menuOpen}
@@ -211,8 +207,42 @@ export function Header() {
         </div>
       </div>
 
-      <AnimatePresence>{menuOpen && <MobileMenu pathname={pathname} />}</AnimatePresence>
+      <AnimatePresence>{menuOpen && <MobileMenu pathname={pathname} originRef={burgerRef} />}</AnimatePresence>
     </header>
+  );
+}
+
+/**
+ * Origin-aware dropdown: it unfolds out of the chevron that opened it rather than from its own centre.
+ * Geometry is read from offsets (which ignore transforms), relative to the shared <li>.
+ */
+function DropdownPanel({ id, className, children }: { id: string; className: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  useLayoutEffect(() => {
+    const panel = ref.current;
+    const li = panel?.parentElement;
+    const trigger = li?.querySelector<HTMLElement>(`[aria-controls="${id}"]`);
+    if (!panel || !li || !trigger) return;
+    // The panel is centred under the <li> (left-1/2 -translate-x-1/2), so its left edge is half the width difference.
+    const o = originFrom(
+      { left: trigger.offsetLeft, top: trigger.offsetTop, width: trigger.offsetWidth, height: trigger.offsetHeight },
+      { left: (li.offsetWidth - panel.offsetWidth) / 2, top: panel.offsetTop },
+    );
+    panel.style.transformOrigin = `${o.x}px ${o.y}px`;
+  }, [id]);
+  return (
+    <motion.div
+      ref={ref}
+      id={id}
+      initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)" }}
+      animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94, filter: "blur(2px)" }}
+      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
   );
 }
 
@@ -256,20 +286,33 @@ function ActiveDot() {
   );
 }
 
-function MobileMenu({ pathname }: { pathname: string }) {
+/** Header bar height while the menu is open (h-18): the menu starts right below it. */
+const OPEN_BAR_PX = 72;
+
+function MobileMenu({ pathname, originRef }: { pathname: string; originRef: RefObject<HTMLButtonElement | null> }) {
+  const reduce = useReducedMotion();
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(mainNav.filter((i) => i.children).map((i) => [i.href, isActive(pathname, i.href)])),
   );
+  // Origin-aware: the menu opens as a circle growing out of the menu button (and closes back into it).
+  const [clip] = useState(() => {
+    const b = originRef.current?.getBoundingClientRect();
+    const o = b
+      ? originFrom({ left: b.left, top: (OPEN_BAR_PX - b.height) / 2, width: b.width, height: b.height }, { left: 0, top: OPEN_BAR_PX })
+      : { x: window.innerWidth - 40, y: -OPEN_BAR_PX / 2 };
+    const r = Math.ceil(Math.hypot(Math.max(o.x, window.innerWidth - o.x), window.innerHeight));
+    return { from: `circle(0px at ${o.x}px ${o.y}px)`, to: `circle(${r}px at ${o.x}px ${o.y}px)` };
+  });
   return (
     <motion.nav
       id="mobile-menu"
       data-lenis-prevent
       aria-label="Mobile"
-      initial={{ opacity: 0, height: 0 }}
-      animate={{ opacity: 1, height: "calc(100dvh - 4.5rem)" }}
-      exit={{ opacity: 0, height: 0 }}
-      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      className="overflow-y-auto border-t border-line bg-section lg:hidden"
+      initial={reduce ? { opacity: 0 } : { clipPath: clip.from }}
+      animate={reduce ? { opacity: 1 } : { clipPath: clip.to }}
+      exit={reduce ? { opacity: 0 } : { clipPath: clip.from }}
+      transition={{ duration: reduce ? 0.2 : 0.5, ease: [0.16, 1, 0.3, 1] }}
+      className="h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-line bg-section lg:hidden"
     >
       <ul className="container-x flex flex-col py-6">
         {mainNav.map((item, i) => (

@@ -7,6 +7,8 @@ import { AlertCircle, Check, Copy, RotateCcw, Sparkles, Wand2 } from "lucide-rea
 import type { AiTool, ToolOutput } from "@/lib/ai-tools/registry";
 import { Field, Honeypot, Select, Spinner, TextArea, TextInput } from "@/components/forms/fields";
 import { buttonClasses } from "@/components/ui/Button";
+import { ProgressButton } from "@/components/ui/ProgressButton";
+import { Skeleton, SkeletonHandoff } from "@/components/ui/Skeleton";
 import { track } from "@/lib/analytics";
 import { laraAiFetch, laraAiSupabase } from "@/lib/lara-ai/supabase-browser";
 import { cn } from "@/lib/utils";
@@ -70,6 +72,7 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [runId, setRunId] = useState(0);
+  const [justDone, setJustDone] = useState(false); // Generate shows its tick briefly after a result lands
   // Until the page is interactive, Generate stays disabled so an early tap can't
   // fall back to a native form submit (which would put inputs in the URL).
   const [ready, setReady] = useState(false);
@@ -100,6 +103,7 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
       return;
     }
     lastValues.current = v;
+    setJustDone(false);
     setStatus("loading");
     setError(null);
     setFieldErrors({});
@@ -129,6 +133,7 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
       setOutput(data.output);
       setRunId((n) => n + 1);
       setStatus("done");
+      setJustDone(true);
       track("ai_tool_generate", { tool: tool.slug });
     } catch {
       setError({ message: "Network error — please check your connection and try again." });
@@ -180,17 +185,17 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
           );
         })}
         <Honeypot value={honeypot} onChange={setHoneypot} />
-        <button type="submit" className={buttonClasses({ size: "lg", className: "w-full" })} disabled={!ready || loading}>
-          {loading ? (
-            <>
-              <Spinner /> Generating…
-            </>
-          ) : (
-            <>
-              <Sparkles aria-hidden className="size-4" /> Generate
-            </>
-          )}
-        </button>
+        <ProgressButton
+          type="submit"
+          state={loading ? "loading" : justDone ? "success" : status === "error" ? "error" : "idle"}
+          loadingLabel="Generating…"
+          successLabel="Ready"
+          onSuccessShown={() => setJustDone(false)}
+          disabled={!ready}
+          className={buttonClasses({ size: "lg", className: "w-full" })}
+        >
+          <Sparkles aria-hidden className="size-4" /> Generate
+        </ProgressButton>
         <p className="text-xs leading-relaxed text-muted">
           Free with your AI Lab account. Powered by Google Gemini — on the free tier Google may use what you enter to improve its products, so please don&apos;t
           include personal or confidential information. Always review AI-generated text before you use it.{" "}
@@ -219,24 +224,10 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
             )}
           </div>
 
-          {/* Results render immediately (enter-only fades) — they never wait on an exit animation. */}
-            {loading && (
-              <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="mt-6 space-y-4">
-                <p className="flex items-center gap-2 text-sm text-muted">
-                  <Spinner /> Writing your {tool.returns.toLowerCase()}…
-                </p>
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="space-y-2.5 rounded-2xl border border-line p-5">
-                    <div className="h-3 w-11/12 animate-pulse rounded-full bg-section-tint" />
-                    <div className="h-3 w-4/5 animate-pulse rounded-full bg-section-tint" />
-                    <div className="h-3 w-2/3 animate-pulse rounded-full bg-section-tint" />
-                  </div>
-                ))}
-              </motion.div>
-            )}
-
+          {/* Skeleton handoff: results render at once underneath while the skeleton lifts off and fades. */}
+          <SkeletonHandoff loading={loading} skeleton={<ResultsSkeleton returns={tool.returns} />} className="mt-6">
             {status === "error" && error && (
-              <motion.div key="error" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-6">
+              <div>
                 <div role="alert" className="flex items-start gap-3 rounded-2xl border border-danger/30 bg-danger/[0.07] p-5 text-sm text-fg">
                   <AlertCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
                   <div>
@@ -259,11 +250,11 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
                     )}
                   </div>
                 </div>
-              </motion.div>
+              </div>
             )}
 
             {status === "done" && output && (
-              <motion.div key="done" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }} className="mt-6 space-y-7">
+              <div className="space-y-7">
                 {output.sections.map((s, si) => (
                   <section key={`${runId}-${si}`} aria-label={s.title}>
                     <div className="mb-3 flex items-center justify-between gap-3">
@@ -297,18 +288,38 @@ export function AiToolRunner({ tool }: { tool: AiTool }) {
                   </section>
                 ))}
                 <p className="text-xs text-muted">AI-generated — please check facts, names and claims before publishing.</p>
-              </motion.div>
+              </div>
             )}
 
             {status === "idle" && (
-              <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-6 flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-line-strong p-8 text-center">
+              <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-line-strong p-8 text-center">
                 <Sparkles aria-hidden className="size-8 text-accent" />
                 <p className="mt-4 font-display text-lg text-fg">Your {tool.returns.toLowerCase()} will appear here</p>
                 <p className="mt-1.5 max-w-sm text-sm text-body">Fill in the brief and press Generate. Not sure what to write? Use “Try an example”.</p>
-              </motion.div>
+              </div>
             )}
+          </SkeletonHandoff>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Placeholder shaped like the results (section heading + item cards), so the handoff doesn't shift. */
+function ResultsSkeleton({ returns }: { returns: string }) {
+  return (
+    <div className="space-y-4">
+      <p className="flex items-center gap-2 text-sm text-muted">
+        <Spinner /> Writing your {returns.toLowerCase()}…
+      </p>
+      <Skeleton className="h-3 w-32" />
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="space-y-2.5 rounded-2xl border border-line bg-white p-5">
+          <Skeleton className="h-3 w-11/12" />
+          <Skeleton className="h-3 w-4/5" />
+          <Skeleton className="h-3 w-2/3" />
+        </div>
+      ))}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { sampleAnalysis } from "@/lib/qsr-compass/sample";
 import { clearSaved, loadSaved, parseAnalysisJson, save, serialize } from "@/lib/qsr-compass/storage";
 import type { Analysis } from "@/lib/qsr-compass/types";
 import { track } from "@/lib/analytics";
+import { HoldToConfirm } from "@/components/ui/HoldToConfirm";
 import { cn } from "@/lib/utils";
 import { ProfileStep } from "./steps/ProfileStep";
 import { FormatStep } from "./steps/FormatStep";
@@ -144,7 +145,6 @@ export function QsrCompassApp() {
   }, []);
 
   const reset = () => {
-    if (!window.confirm("Clear this analysis and start again? Your saved copy on this device will be deleted.")) return;
     clearSaved();
     setA(emptyAnalysis());
     setNotice({ tone: "info", text: "Started a new, empty analysis." });
@@ -210,9 +210,14 @@ export function QsrCompassApp() {
         <button type="button" onClick={downloadPdf} disabled={pdfBusy} className={cn(tool, "text-body hover:bg-section-tint hover:text-fg disabled:opacity-60")}>
           {pdfBusy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Download aria-hidden className="size-4" />} PDF
         </button>
-        <button type="button" onClick={reset} className={cn(tool, "text-body hover:bg-danger/10 hover:text-danger")}>
-          <RotateCcw aria-hidden className="size-4" /> Reset
-        </button>
+        <HoldToConfirm
+          onConfirm={reset}
+          confirmMessage="Clear this analysis and start again? Your saved copy on this device will be deleted."
+          doneLabel="Cleared"
+          className={cn(tool, "text-body hover:bg-danger/10 hover:text-danger")}
+        >
+          <RotateCcw aria-hidden className="size-4" /> Hold to reset
+        </HoldToConfirm>
         <span className="ml-auto px-2 text-xs text-muted" aria-live="polite">
           {saved === "saved" ? (
             <span className="inline-flex items-center gap-1">

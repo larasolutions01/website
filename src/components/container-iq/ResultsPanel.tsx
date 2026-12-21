@@ -9,6 +9,7 @@ import { LOADING_GUIDE, ROUTE_TEXT } from "@/lib/container-iq/guide";
 import type { Indicators } from "@/lib/container-iq/weight";
 import { UNPLACED_LABEL } from "@/lib/container-iq/report-pdf";
 import { cn } from "@/lib/utils";
+import { PillGroup } from "@/components/ui/PillGroup";
 import { LoadDiagram, type LayerView } from "./LoadDiagram";
 import { KindIcon } from "./KindIcon";
 import { WeightPanel } from "./WeightPanel";
@@ -16,6 +17,10 @@ import { cargoStyle, fmt } from "./viz";
 
 type Tab = "overview" | "layout" | "weight" | "guide";
 type Mode = "3d" | "top";
+const MODES = [
+  { value: "3d", label: "3D view", icon: Box },
+  { value: "top", label: "Top view (2D)", icon: MapIcon },
+] as const satisfies readonly { value: Mode; label: string; icon: typeof Box }[];
 
 // three.js loads only when a plan is shown.
 const LoadView3D = dynamic(() => import("./LoadView3D").then((m) => m.LoadView3D), {
@@ -164,24 +169,16 @@ export function ResultsPanel({
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {webgl && (
-              <div role="group" aria-label="Diagram type" className="inline-flex rounded-full border border-line-strong bg-white p-0.5">
-                {(
-                  [
-                    ["3d", "3D view", Box],
-                    ["top", "Top view (2D)", MapIcon],
-                  ] as const
-                ).map(([id, label, Icon]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={mode === id}
-                    onClick={() => setMode(id)}
-                    className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors", mode === id ? "bg-electric text-white" : "text-body hover:text-fg")}
-                  >
-                    <Icon aria-hidden className="size-3.5" /> {label}
-                  </button>
-                ))}
-              </div>
+              <PillGroup
+                label="Diagram type"
+                options={MODES}
+                value={mode}
+                onChange={setMode}
+                className="inline-flex rounded-full border border-line-strong bg-white p-0.5"
+                itemClassName="px-3 py-1.5 text-xs font-semibold"
+                activePillClassName="bg-electric"
+                activeTextClassName="text-white"
+              />
             )}
             <label htmlFor="ciq-layer" className="flex items-center gap-1.5 text-xs font-medium text-body">
               <Layers aria-hidden className="size-4 text-muted" /> <span className="sr-only">Layers</span>

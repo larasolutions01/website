@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Field, Spinner, TextInput } from "@/components/forms/fields";
 import { buttonClasses } from "@/components/ui/Button";
+import { Switch } from "@/components/ui/Switch";
 import { laraAiFetch } from "@/lib/lara-ai/supabase-browser";
 import { PROFILE_LIMITS, fieldErrorsOf, profileSchema, type LaraAiProfile } from "@/lib/lara-ai/profile";
 import { readAttribution } from "@/lib/analytics";
@@ -75,7 +76,7 @@ export function ProfileForm({ mode, email, initial, onSaved }: Props) {
         </Field>
       </div>
       <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-body">
-        <input type="checkbox" checked={values.newsletter} onChange={(e) => set("newsletter", e.target.checked)} className="mt-1 size-4 shrink-0 cursor-pointer accent-electric" />
+        <Switch checked={values.newsletter} onChange={(v) => set("newsletter", v)} className="mt-0.5" />
         <span>Send me occasional LARA Solutions tips and updates. (Optional — unsubscribe any time.)</span>
       </label>
       {onboarding && (

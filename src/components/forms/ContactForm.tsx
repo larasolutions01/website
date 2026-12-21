@@ -4,8 +4,9 @@ import { useState, type FormEvent } from "react";
 import { Send } from "lucide-react";
 import { budgetOptions, industryOptions } from "@/content/site";
 import { contactSchema, serviceInterestOptions, type ContactInput } from "@/lib/validation";
-import { Button } from "@/components/ui/Button";
-import { ConsentCheckbox, Field, FormStatusMessage, Honeypot, Select, Spinner, TextArea, TextInput } from "./fields";
+import { Button, buttonClasses } from "@/components/ui/Button";
+import { ProgressButton } from "@/components/ui/ProgressButton";
+import { ConsentCheckbox, Field, FormStatusMessage, Honeypot, Select, TextArea, TextInput } from "./fields";
 import { Turnstile } from "./Turnstile";
 import { useFormSubmit } from "./useFormSubmit";
 
@@ -38,6 +39,8 @@ export function ContactForm({ defaultService = "", defaultIndustry = "" }: { def
   const [values, setValues] = useState<Values>(initial);
   const [honeypot, setHoneypot] = useState("");
   const { status, message, errors, setErrors, submit, reset, setTurnstileToken } = useFormSubmit("/api/contact", contactSchema);
+  // The submit button plays its "sent" moment before the form gives way to the thank-you message.
+  const [sentShown, setSentShown] = useState(false);
 
   const set = <K extends keyof Values>(key: K, v: Values[K]) => {
     setValues((prev) => ({ ...prev, [key]: v }));
@@ -56,14 +59,14 @@ export function ContactForm({ defaultService = "", defaultIndustry = "" }: { def
     if (ok) setValues(initial);
   };
 
-  if (status === "success") {
+  if (status === "success" && sentShown) {
     return (
       <div className="space-y-6">
         <FormStatusMessage status={status} message={message} />
         <p className="text-sm text-muted">
           A member of our team will review your enquiry and reply to the email you provided. If you’d like to add anything, you can send another message.
         </p>
-        <Button variant="secondary" onClick={reset}>
+        <Button variant="secondary" onClick={() => (setSentShown(false), reset())}>
           Send another message
         </Button>
       </div>
@@ -133,17 +136,16 @@ export function ContactForm({ defaultService = "", defaultIndustry = "" }: { def
         <p id="contact-form-note" className="text-xs text-muted">
           We typically reply within one to two business days. Your details are never sold or shared for marketing.
         </p>
-        <Button type="submit" size="lg" disabled={status === "submitting"} className="shrink-0">
-          {status === "submitting" ? (
-            <>
-              <Spinner /> Sending…
-            </>
-          ) : (
-            <>
-              Start Your Transformation <Send aria-hidden className="size-4" />
-            </>
-          )}
-        </Button>
+        <ProgressButton
+          type="submit"
+          state={status === "submitting" ? "loading" : status}
+          loadingLabel="Sending…"
+          successLabel="Sent"
+          onSuccessShown={() => setSentShown(true)}
+          className={buttonClasses({ size: "lg", className: "shrink-0 sm:min-w-64" })}
+        >
+          Start Your Transformation <Send aria-hidden className="size-4" />
+        </ProgressButton>
       </div>
       <div className="sm:col-span-2">
         <FormStatusMessage status={status} message={message} />
