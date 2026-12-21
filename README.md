@@ -88,8 +88,11 @@ All configuration is via environment variables — see [`.env.example`](.env.exa
 
 **Supabase:** run [`supabase/migrations/0001_leads.sql`](supabase/migrations/0001_leads.sql) (RLS on, no public policies), then set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (server-only).
 
+### LARA ContainerIQ — `/ai-lab/container-iq`
+Free container loading planner in the LARA AI Lab (no sign-up, no AI, no backend) for standard dry, High Cube, Open Top and Flat Rack containers — with out-of-gauge (over-height / over-width) planning and a step-by-step loading guide per type: cargo fit & CBM calculator, a deterministic MaxRects packing engine with optional same-SKU stacking, an interactive 3D loading view (rotate, preset angles, layer cut-away, load-order replay) plus a to-scale 2D top view, preliminary weight distribution (centre of mass, thirds, left/right) with configurable indicators, and PDF/CSV reports from the same placement records. Details, formulas and test checklist: [docs/CONTAINER-IQ.md](docs/CONTAINER-IQ.md).
+
 ### Secure admin area — `/admin`
-Lead inbox with type filters, status updates (Supabase), and CSV export (formula-injection-safe).
+**Insights** dashboard (leads over time, pipeline and win rates, lead sources incl. Google Ads click IDs, campaigns and keywords, LARA AI members and tool usage, estimated AI cost vs daily limits) and a **Leads** inbox (type filters, New → Contacted → Qualified → Won/Lost stages, each lead's source, CSV export with source columns). Own frame, no website chrome. Setup and Google Ads tracking: [docs/ADMIN.md](docs/ADMIN.md).
 - Set `ADMIN_PASSWORD` (12+ characters) and `ADMIN_SESSION_SECRET` (32+ random characters). Unset = admin disabled.
 - Sessions are HMAC-signed, httpOnly, Secure, SameSite=Strict cookies (8 hours). Every admin page, route and server action verifies the session server-side (no middleware, so it runs the same on Vercel, Netlify and Docker); admin responses are sent with `Cache-Control: no-store` and `X-Robots-Tag: noindex`. Login attempts are rate-limited.
 
@@ -124,9 +127,9 @@ Team, founder, history and milestones are placeholders — the timeline renders 
 
 ---
 
-## LARA AI Tools — `/ai-tools`
+## LARA AI Tools — `/ai-lab`
 
-Five free, no-sign-up AI tools (caption generator, email writer, GrowthMind Lite, bio generator, SEO generator) powered by Google Gemini's free tier through one shared server-side client (`src/lib/server/gemini.ts`, also used by the website assistant), with a short system prompt per tool, JSON-schema output, rate limits and a daily request/spending cap. Set `GEMINI_API_KEY` to enable. Setup, Cloudflare AI Gateway, deployment and test checklist: [docs/AI-TOOLS.md](docs/AI-TOOLS.md).
+Five free AI tools (caption generator, email writer, GrowthMind Lite, bio generator, SEO generator) inside **LARA AI** (`/lara-ai`), a free sign-up app that opens in a new tab (email & password or Google, via Supabase Auth; setup in [docs/LARA-AI.md](docs/LARA-AI.md)). Public showcase pages live at `/ai-lab`. Powered by Google Gemini's free tier through one shared server-side client (`src/lib/server/gemini.ts`, also used by the website assistant), with a short system prompt per tool, JSON-schema output, rate limits and a daily request/spending cap. Set `GEMINI_API_KEY` to enable. Setup, Cloudflare AI Gateway, deployment and test checklist: [docs/AI-TOOLS.md](docs/AI-TOOLS.md).
 
 ## Search, answer-engine & AI visibility
 
@@ -159,3 +162,5 @@ Then add the domain under *Domain management* (`larasolutions.co.in` primary, `w
 ## Testing
 
 `npm test` — automated tests covering validation, every Opportunity Finder answer combination (incl. technology maturity), area boosts, simulator scenarios, FAQ matching, rate limiting, lead delivery, the submission pipeline (spam traps, errors), admin session signing/expiry/tampering, CSV escaping, the assistant API fallback, and CMS content integrity.
+#   W E B S I T E  
+ 
