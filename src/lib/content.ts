@@ -1,17 +1,17 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
-import matter from "gray-matter";
 import { marked } from "marked";
 import { z } from "zod";
+import bundle from "@/content/generated/content.json";
 
 /**
  * File-based CMS. Articles and case studies live as Markdown files in
  * /content and can be edited via the Decap CMS admin at /admin (see README)
  * or directly in Git. Frontmatter is validated so a bad edit fails the build
  * loudly instead of breaking pages silently.
+ *
+ * The site runs as a Cloudflare Worker, which cannot read the repo's files, so
+ * scripts/bundle-content.mjs (run before `dev` and `build`) packs the Markdown
+ * into src/content/generated/content.json and this module reads that.
  */
-
-const CONTENT_DIR = path.join(process.cwd(), "content");
 
 export const insightCategories = [
   "AI & Automation",
@@ -93,22 +93,8 @@ function readingTime(text: string) {
   return Math.max(1, Math.round(words / 220));
 }
 
-async function readCollection(dir: string) {
-  const full = path.join(CONTENT_DIR, dir);
-  let files: string[] = [];
-  try {
-    files = (await fs.readdir(full)).filter((f) => f.endsWith(".md"));
-  } catch {
-    return [];
-  }
-  return Promise.all(
-    files.map(async (file) => {
-      const raw = await fs.readFile(path.join(full, file), "utf8");
-      const { data, content } = matter(raw);
-      return { slug: file.replace(/\.md$/, ""), data, content, file };
-    }),
-  );
-}
+type Source = { slug: string; file: string; data: unknown; content: string };
+const sources: { insights: Source[]; caseStudies: Source[] } = bundle;
 
 function parseOrThrow<T extends z.ZodTypeAny>(schema: T, data: unknown, file: string): z.output<T> {
   const r = schema.safeParse(data);
@@ -119,10 +105,9 @@ function parseOrThrow<T extends z.ZodTypeAny>(schema: T, data: unknown, file: st
 const render = (md: string) => marked.parse(md, { async: false, gfm: true }) as string;
 
 export async function getInsights(): Promise<Insight[]> {
-  const items = await readCollection("insights");
-  return items
+  return sources.insights
     .map(({ slug, data, content, file }) => {
-      const meta = parseOrThrow(insightSchema, data, `insights/${file}`);
+      const meta = parseOrThrow(insightSchema, data, file);
       return { ...meta, slug, readingTime: readingTime(content), html: render(content) };
     })
     .filter((a) => !a.draft)
@@ -143,9 +128,8 @@ export function relatedInsights(all: InsightMeta[], current: InsightMeta, n = 3)
 }
 
 export async function getCaseStudies(): Promise<CaseStudy[]> {
-  const items = await readCollection("case-studies");
-  return items
-    .map(({ slug, data, content, file }) => ({ ...parseOrThrow(caseStudySchema, data, `case-studies/${file}`), slug, html: render(content) }))
+  return sources.caseStudies
+    .map(({ slug, data, content, file }) => ({ ...parseOrThrow(caseStudySchema, data, file), slug, html: render(content) }))
     // Real client projects are only published once validated and approved.
     .filter((c) => c.type === "illustrative" || c.approved)
     .sort((a, b) => a.order - b.order);

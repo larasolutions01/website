@@ -1,0 +1,459 @@
+{
+  "insights": [
+    {
+      "slug": "ai-agents-vs-chatbots-vs-automation",
+      "file": "insights/ai-agents-vs-chatbots-vs-automation.md",
+      "data": {
+        "title": "AI Agents vs Chatbots vs Traditional Automation: Which Does Your Business Need?",
+        "seoTitle": "AI Agents vs Chatbots vs Automation: What to Choose",
+        "description": "A plain-language comparison of rule-based automation, chatbots and AI agents — what each does well, where each fails, and how to choose for a specific process.",
+        "category": "AI & Automation",
+        "image": "people-tech",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-11-08",
+        "tags": [
+          "ai agents",
+          "chatbots",
+          "automation",
+          "ai strategy"
+        ],
+        "services": [
+          "ai-automation",
+          "process-optimization"
+        ],
+        "keyTakeaways": [
+          "Traditional automation follows fixed rules — fast, cheap and predictable for structured, repetitive tasks.",
+          "A chatbot holds a conversation and answers questions; it informs, but usually doesn't act.",
+          "An AI agent can plan and take actions across systems towards a goal — more capable, but it needs tighter guardrails.",
+          "Choose by the process — how structured the inputs are, how much judgement is needed and the cost of a mistake — not by the technology."
+        ],
+        "sources": [
+          {
+            "title": "AI Risk Management Framework",
+            "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+            "publisher": "National Institute of Standards and Technology (NIST)"
+          }
+        ]
+      },
+      "content": "\r\n“Should we build an AI agent?” is one of the most common questions we hear. Often the honest answer is: maybe — but first, let’s be clear about what the options actually are. Three different technologies get lumped together under “automation”, and choosing the wrong one is an expensive way to learn the difference.\r\n\r\n## Traditional (rule-based) automation\r\n\r\n**What it is:** software that follows explicit rules you define — *if this happens, do that*. Workflow tools, scheduled scripts, robotic process automation (RPA) and the automations built into most CRMs fall into this group.\r\n\r\n**Where it works well:**\r\n\r\n- Inputs are structured and consistent — form fields, spreadsheet rows, system events.\r\n- The steps are the same every time.\r\n- You need predictable, auditable behaviour at low running cost.\r\n\r\n**Where it struggles:** anything unstructured. A rule can route an invoice from a known supplier; it can’t reliably read a free-text email that says “please change the delivery address on last week’s order”. And when a process changes, the rules have to be updated by hand.\r\n\r\n## Chatbots and AI assistants\r\n\r\n**What it is:** a conversational interface that answers questions. Older chatbots matched keywords to scripted answers; modern AI assistants use large language models to understand questions phrased in many ways and respond in natural language — ideally grounded in your own approved content.\r\n\r\n**Where it works well:**\r\n\r\n- Answering frequent customer or employee questions from a known body of information.\r\n- Guiding people to the right page, form or person.\r\n- Drafting replies for a human to review.\r\n\r\n**Where it struggles:** a chatbot *informs* but usually doesn’t *act*. If the customer needs a refund processed or a booking changed, the conversation ends in a hand-off. And without careful grounding and testing, a language model can produce confident answers that are wrong — so scope and review matter.\r\n\r\n## AI agents\r\n\r\n**What it is:** an AI system that can pursue a goal over several steps — deciding which tools to use, looking up records, updating systems and checking its own progress — within the permissions it has been given. Where a chatbot answers “what is the status of order 1234?”, an agent can find the order, notice it’s delayed, draft a message to the customer and create a follow-up task for the warehouse.\r\n\r\n**Where it works well:**\r\n\r\n- Multi-step tasks that involve reading unstructured information *and* taking action — triaging and resolving support tickets, preparing quotes, reconciling records across systems.\r\n- Processes where the path varies case by case, so fixed rules would need endless exceptions.\r\n\r\n**Where it struggles:** capability brings risk. An agent that can act can also act wrongly. Agents need clearly limited permissions, logging of every action, human approval for sensitive steps and ongoing monitoring. They also cost more to run than rules, because each step uses model capacity.\r\n\r\n## A side-by-side comparison\r\n\r\n| | Rule-based automation | Chatbot / assistant | AI agent |\r\n|---|---|---|---|\r\n| Handles unstructured input | No | Yes | Yes |\r\n| Takes actions in systems | Yes (fixed) | Rarely | Yes (flexible) |\r\n| Predictability | Very high | Medium | Lower — needs guardrails |\r\n| Typical running cost | Low | Low–medium | Medium–higher |\r\n| Best for | Repetitive, structured steps | Answering questions | Variable, multi-step work |\r\n\r\n## How to choose for a specific process\r\n\r\nWork through these questions for the process you have in mind:\r\n\r\n1. **Are the inputs structured?** If yes, start with rule-based automation — it is cheaper and more predictable.\r\n2. **Is the main need answering questions?** A grounded assistant is usually enough, with a clear hand-off to people.\r\n3. **Does the work require reading messy information *and* acting on it across systems?** That’s where an agent can earn its complexity.\r\n4. **What does a mistake cost?** The higher the cost, the more human review you need — whichever technology you choose.\r\n5. **Is the process itself sound?** Automating a broken process makes it fail faster. [Fix the process first](/insights/fix-the-process-before-you-automate).\r\n\r\nIn practice, the strongest solutions combine all three: rules for the predictable steps, an assistant for questions, and an agent only for the parts that genuinely need judgement — with people approving what matters.\r\n\r\n## Managing the risk\r\n\r\nWhatever you build, treat AI risk as a design question from day one: who can the system affect, what could go wrong, how will you measure it and who is accountable. Public frameworks such as the NIST AI Risk Management Framework, organised around governing, mapping, measuring and managing AI risk, are a useful reference for structuring those conversations — even for small teams.\r\n\r\n## Where to go next\r\n\r\nIf you are weighing these options for a real process, our [AI automation service](/solutions/ai-automation) page explains how we scope, build and measure workflows, and the free [AI Opportunity Finder](/opportunity-finder) gives a preliminary view of where AI could help your business. Or [talk to us](/contact) about the process you have in mind.\r\n"
+    },
+    {
+      "slug": "digital-foundation-for-growth",
+      "file": "insights/digital-foundation-for-growth.md",
+      "data": {
+        "title": "Building the Digital Foundation for Growth: Integration Before Innovation",
+        "seoTitle": "The Digital Foundation for Growth: Integration First",
+        "description": "Disconnected systems quietly cap how fast a business can grow. Why integration and clean data are the unglamorous prerequisites for every AI ambition.",
+        "category": "Digital Transformation",
+        "image": "ins-foundation",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-08-19",
+        "tags": [
+          "digital transformation",
+          "integration",
+          "crm",
+          "erp",
+          "apis"
+        ],
+        "services": [
+          "digital-transformation",
+          "technology-integration"
+        ]
+      },
+      "content": "\r\nGrowth exposes the limits of the tools you started with. The CRM doesn’t talk to the accounting system, orders are re-typed into the warehouse system, and the “single source of truth” is a spreadsheet only one person fully understands.\r\n\r\nNone of this is unusual. But left unaddressed, it quietly limits how fast a business can grow — and how much value it can get from AI.\r\n\r\n## Why integration comes first\r\n\r\nAI systems, dashboards and automations all depend on the same thing: **accurate, accessible data**. If customer records are duplicated across tools, or order data arrives days late, every intelligent system built on top inherits those problems.\r\n\r\nIntegration — connecting your systems so data flows once, accurately and automatically — is the foundation everything else stands on.\r\n\r\n## Signs your foundation needs attention\r\n\r\n- The same information is entered into more than one system.\r\n- Reports require exporting and combining spreadsheets.\r\n- Nobody is quite sure which system holds the correct customer address.\r\n- New tools are adopted, but rarely connected to existing ones.\r\n\r\n## A pragmatic path forward\r\n\r\n1. **Map your systems and data flows.** Which tools hold which information, and how does it move today?\r\n2. **Identify the system of record** for each key entity — customers, products, orders, invoices.\r\n3. **Integrate the highest-friction connections first**, usually where re-keying or delays cause errors.\r\n4. **Use APIs and documented integrations** rather than fragile one-off scripts.\r\n5. **Retire workarounds** once integrations are trusted.\r\n\r\n## Modernise in stages\r\n\r\nReplacing a core system all at once is risky. A staged approach — wrapping legacy systems with APIs, moving one workflow at a time — reduces disruption and delivers value sooner.\r\n\r\n## The result\r\n\r\nA connected digital foundation makes every future initiative faster and cheaper: new dashboards draw on clean data, automations have reliable triggers, and AI systems have trustworthy information to work with. It isn’t the most exciting project on the roadmap — but it’s often the one that makes everything else possible.\r\n"
+    },
+    {
+      "slug": "fix-the-process-before-you-automate",
+      "file": "insights/fix-the-process-before-you-automate.md",
+      "data": {
+        "title": "Fix the Process Before You Automate It",
+        "description": "Why the most successful automation projects begin with a whiteboard, not a software subscription — and how to map a process in an afternoon.",
+        "category": "AI & Automation",
+        "image": "ins-process",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-10-14",
+        "tags": [
+          "process optimisation",
+          "automation",
+          "operations"
+        ],
+        "services": [
+          "process-optimization",
+          "ai-automation"
+        ]
+      },
+      "content": "\r\nThere’s an old rule in operations: automating an inefficient process gives you an inefficient process that runs faster. It remains one of the most common reasons automation projects disappoint.\r\n\r\n## What a process map reveals\r\n\r\nMapping a process simply means writing down, step by step, how a piece of work moves from start to finish — who touches it, which tools are involved, and where it waits.\r\n\r\nWhen teams do this honestly, the same patterns appear again and again:\r\n\r\n- **Hand-offs** where work sits in someone’s inbox waiting for attention.\r\n- **Duplicate entry**, where the same information is typed into two or three systems.\r\n- **Approval loops** that exist because of a problem that happened years ago.\r\n- **Workarounds** — the spreadsheet that “everyone knows about” but nobody owns.\r\n\r\n## A simple afternoon exercise\r\n\r\n1. Choose one process with a clear start and end, such as *enquiry to quote* or *order to invoice*.\r\n2. Invite the people who actually do the work, not just those who manage it.\r\n3. List each step on a sticky note or whiteboard, including waits and rework.\r\n4. Mark each step: does it **add value** for the customer, is it **necessary** for the business, or is it **waste**?\r\n5. Circle the two or three biggest delays.\r\n\r\n## Then decide what to automate\r\n\r\nWith the map in front of you, the right automation opportunities become obvious. Often they’re smaller and more targeted than expected: removing one re-keying step, routing work automatically, or generating a document that is currently written from scratch every time.\r\n\r\nSome improvements need no technology at all — removing an unnecessary approval, or agreeing a standard template.\r\n\r\n## Measure before and after\r\n\r\nRecord how long the process takes today and where it stalls. After changes, measure again. This keeps the conversation grounded in results and helps you decide where to invest next.\r\n\r\n## The payoff\r\n\r\nProcess-first automation is less glamorous than starting with the latest tool, but it is far more likely to deliver lasting improvement. Technology should serve a good process — not hide a bad one.\r\n"
+    },
+    {
+      "slug": "how-to-choose-an-ai-automation-partner",
+      "file": "insights/how-to-choose-an-ai-automation-partner.md",
+      "data": {
+        "title": "How to Choose an AI Automation Partner: 10 Questions to Ask",
+        "seoTitle": "How to Choose an AI Automation Partner",
+        "description": "A practical checklist for evaluating AI and automation agencies — business understanding, data handling, measurement, governance and support after launch.",
+        "category": "Business Growth",
+        "image": "team-present",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-11-08",
+        "tags": [
+          "ai partner",
+          "vendor selection",
+          "ai governance",
+          "automation"
+        ],
+        "services": [
+          "strategy-consulting",
+          "ai-automation"
+        ],
+        "keyTakeaways": [
+          "A good partner starts with your business problem and measurable goals, not a favourite technology.",
+          "Ask how they handle data, security, errors and human review — specifically, not in generalities.",
+          "Expect a baseline before work starts and clear success measures for each phase.",
+          "Look for honesty about limitations, including when AI is not the right answer."
+        ],
+        "sources": [
+          {
+            "title": "AI Risk Management Framework",
+            "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+            "publisher": "National Institute of Standards and Technology (NIST)"
+          },
+          {
+            "title": "OECD AI Principles overview",
+            "url": "https://oecd.ai/en/ai-principles",
+            "publisher": "OECD.AI"
+          }
+        ]
+      },
+      "content": "\r\nChoosing who to work with on AI matters as much as choosing what to build. The right partner shortens the path to value and helps you avoid expensive detours; the wrong one can leave you with an impressive demo that nobody uses.\r\n\r\nThese ten questions will help you compare agencies, consultants and freelancers on what actually predicts success. (We’re an AI automation agency ourselves, so we’ve tried to write the questions we would want a client to ask *us*.)\r\n\r\n## Business understanding\r\n\r\n**1. What questions do they ask before proposing anything?**\r\nA strong partner wants to understand your goals, customers, processes and constraints before recommending technology. Be cautious if the first meeting is mainly a product demo.\r\n\r\n**2. Can they explain where AI is *not* the right answer?**\r\nSome problems are better solved by fixing a process, improving data or buying an existing tool. A partner who can say “you don’t need AI for this” is more likely to be honest elsewhere. See our view on [fixing the process before you automate](/insights/fix-the-process-before-you-automate).\r\n\r\n**3. How will success be measured?**\r\nAsk how they will establish a baseline — time per task, error rates, response times, conversion — and what measures each phase will be judged on. Be wary of promised outcomes that aren’t tied to your own numbers.\r\n\r\n## Delivery and risk\r\n\r\n**4. How do they handle data, privacy and security?**\r\nAsk specifically: what data the system will access, where it is processed and stored, who can see it, and how access is controlled and logged. Ask which AI services they use and what those services do with your data.\r\n\r\n**5. What happens when the AI gets something wrong?**\r\nEvery AI system makes mistakes. A good answer covers human review for sensitive steps, confidence thresholds, escalation paths and logging so issues can be traced and fixed.\r\n\r\n**6. How do they think about AI risk and governance?**\r\nThey don’t need a large compliance team, but they should be able to describe how they identify risks, test systems and assign accountability. Public frameworks such as the NIST AI Risk Management Framework and the OECD AI Principles are useful references for this conversation.\r\n\r\n**7. Will they start small?**\r\nA focused pilot with clear success measures lowers your risk and proves value before larger investment. Be cautious about proposals that require a large commitment before anything has been tested in your environment.\r\n\r\n## After launch\r\n\r\n**8. Who owns what?**\r\nClarify ownership of code, workflows, prompts, data and accounts. You should be able to continue — or switch partners — without starting again.\r\n\r\n**9. What does support look like after go-live?**\r\nAI systems need monitoring: models change, data drifts and processes evolve. Ask what ongoing support includes, how issues are handled and what running costs to expect.\r\n\r\n**10. Will your team be able to use and understand it?**\r\nAdoption decides whether a system delivers value. Look for training, documentation and a plan for the people whose work is changing.\r\n\r\n## Red flags worth noticing\r\n\r\n- Guaranteed results or specific savings promised before they understand your business.\r\n- Vague answers about where your data goes.\r\n- No mention of human review, testing or monitoring.\r\n- Pressure to commit to a large programme up front.\r\n- Case studies or testimonials that can’t be explained in any detail.\r\n\r\n## Putting it into practice\r\n\r\nUse the questions as a scorecard when you speak to potential partners, and weigh the quality of the answers — specific, honest and tied to your business — over the polish of the presentation.\r\n\r\nIf you’d like to see how we answer them, read about [our approach](/about) or [request a consultation](/contact). For an early sense of where AI might help, try the free [AI Opportunity Finder](/opportunity-finder).\r\n"
+    },
+    {
+      "slug": "kpis-that-drive-decisions",
+      "file": "insights/kpis-that-drive-decisions.md",
+      "data": {
+        "title": "Choosing KPIs That Actually Drive Decisions",
+        "description": "Dashboards full of metrics rarely change behaviour. A simple framework for choosing fewer, better KPIs — and making sure someone acts on them.",
+        "category": "Data & Analytics",
+        "image": "ins-kpi",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-09-02",
+        "tags": [
+          "kpi",
+          "dashboards",
+          "business intelligence",
+          "reporting"
+        ],
+        "services": [
+          "data-analytics"
+        ]
+      },
+      "content": "\r\nIt’s easy to build a dashboard. It’s much harder to build one that changes what people do on Monday morning.\r\n\r\nThe difference usually comes down to how the metrics were chosen.\r\n\r\n## Start from decisions, not data\r\n\r\nInstead of asking *“What data do we have?”*, ask *“What decisions do we make regularly, and what would help us make them better?”*\r\n\r\nFor example:\r\n\r\n- **Decision:** Where should we spend next month’s marketing budget? → **KPI:** cost per qualified opportunity by channel.\r\n- **Decision:** Do we need to hire more support staff? → **KPI:** ticket volume and resolution time trends.\r\n- **Decision:** Which products should we reorder this week? → **KPI:** days of stock cover against forecast demand.\r\n\r\n## Apply three tests\r\n\r\nA good KPI is:\r\n\r\n1. **Actionable** — someone can do something about it.\r\n2. **Owned** — a named person is responsible for it.\r\n3. **Timely** — it arrives while there’s still time to act.\r\n\r\nIf a metric fails any of these tests, it may still be interesting, but it doesn’t belong on the main dashboard.\r\n\r\n## Balance leading and lagging indicators\r\n\r\nRevenue and profit are **lagging** indicators — they tell you what already happened. Pair them with **leading** indicators that move earlier, such as pipeline created, website enquiries or order backlog.\r\n\r\n## Make definitions explicit\r\n\r\nWrite down exactly how each KPI is calculated. When different teams calculate “active customer” differently, trust in the numbers erodes quickly.\r\n\r\n## Build the habit\r\n\r\nFinally, connect the dashboard to a meeting rhythm. A short weekly review — what changed, why, and what we’ll do — turns data into decisions.\r\n\r\nFewer, better KPIs, clearly owned and regularly reviewed, will do more for your business than the most elaborate dashboard ever built.\r\n"
+    },
+    {
+      "slug": "marketing-data-to-decisions",
+      "file": "insights/marketing-data-to-decisions.md",
+      "data": {
+        "title": "From Clicks to Customers: Turning Marketing Data into Better Decisions",
+        "seoTitle": "Turning Marketing Data into Better Decisions",
+        "description": "Most marketing teams have more data than ever and less clarity. Here’s how to connect activity to outcomes and let AI help where it genuinely adds value.",
+        "category": "Marketing Intelligence",
+        "image": "ins-marketing",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-09-30",
+        "tags": [
+          "marketing analytics",
+          "crm",
+          "attribution",
+          "segmentation"
+        ],
+        "services": [
+          "digital-marketing",
+          "data-analytics"
+        ]
+      },
+      "content": "\r\nAsk a marketing team how campaigns are performing and you’ll usually get plenty of numbers: impressions, clicks, followers, open rates. Ask which activities produced last quarter’s best customers, and the room goes quiet.\r\n\r\nThe gap isn’t a lack of data. It’s a lack of **connection** between marketing activity and business outcomes.\r\n\r\n## Agree what “good” means\r\n\r\nStart by aligning marketing and sales on shared definitions. What counts as a qualified lead? When does a lead become an opportunity? Without agreement here, every report becomes a debate.\r\n\r\n## Connect the journey\r\n\r\nNext, make sure you can follow a prospect from first touch to closed deal:\r\n\r\n- Use a **consistent campaign tagging convention** across every channel.\r\n- Make sure your **website analytics and CRM** share identifiers where privacy rules allow.\r\n- Record the **source of every opportunity** in the CRM, not just every lead.\r\n\r\nThis doesn’t need to be perfect to be useful. Consistent and slightly imperfect beats inconsistent and theoretically perfect.\r\n\r\n## Where AI helps\r\n\r\nOnce the foundations are in place, AI and machine learning can add real value:\r\n\r\n- **Segmentation** — grouping customers by behaviour and value rather than by demographics alone.\r\n- **Lead scoring** — highlighting which new leads look most like your best customers.\r\n- **Content assistance** — drafting variations for testing, with human editing.\r\n- **Anomaly detection** — flagging sudden changes in cost or conversion before they become expensive.\r\n\r\nNotice that none of these replace strategy or creativity. They sharpen them.\r\n\r\n## Build a decision rhythm\r\n\r\nInsight only matters if it changes a decision. A short monthly review — what worked, what didn’t, where budget should move — turns dashboards into action.\r\n\r\n## In summary\r\n\r\nBetter marketing decisions come from three things working together: shared definitions, connected data and a regular habit of acting on what you learn. AI can make each step faster and sharper, but it can’t substitute for the foundations.\r\n"
+    },
+    {
+      "slug": "off-the-shelf-vs-custom-ai",
+      "file": "insights/off-the-shelf-vs-custom-ai.md",
+      "data": {
+        "title": "Off-the-Shelf AI Tools vs Custom AI Automation: A Decision Guide for SMEs",
+        "seoTitle": "Off-the-Shelf AI vs Custom Automation for SMEs",
+        "description": "When an off-the-shelf AI tool is the right answer, when a custom workflow pays off, and the questions to ask before committing budget to either.",
+        "category": "AI for SMEs",
+        "image": "team-review",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-11-08",
+        "tags": [
+          "ai tools",
+          "custom software",
+          "small business",
+          "buy vs build"
+        ],
+        "services": [
+          "ai-automation",
+          "strategy-consulting",
+          "technology-integration"
+        ],
+        "keyTakeaways": [
+          "Start with off-the-shelf tools when your need is common and the tool fits your process without workarounds.",
+          "Consider custom automation when the process is specific to your business, spans several systems, or the tool would force a worse way of working.",
+          "Compare total cost over time — subscriptions, integration, running costs and maintenance — not just the price to start.",
+          "Many good solutions are hybrids — off-the-shelf tools connected by a small amount of custom integration."
+        ]
+      },
+      "content": "\r\nThere has never been more AI software available off the shelf. Most business tools now include AI features, and new products launch weekly. So why would a small or medium-sized business pay for anything custom?\r\n\r\nSometimes it shouldn’t. Here is how we help clients decide.\r\n\r\n## When off-the-shelf is the right answer\r\n\r\nChoose an existing product when most of these are true:\r\n\r\n- **The need is common.** Meeting transcription, writing assistance, email drafting, basic support chat and document search are well served by mature products.\r\n- **The tool fits how you work.** You can use it as designed without spreadsheets or manual steps around it.\r\n- **Your data can stay where it is** — or the tool connects natively to the systems you already use.\r\n- **Speed matters more than differentiation.** You need value this month, and the process isn’t a source of competitive advantage.\r\n\r\nOff-the-shelf tools are quick to trial, improve without effort on your part and usually cost a predictable subscription. Before committing, check how the vendor handles your data, whether you can export it, and what happens to your workflow if prices or features change.\r\n\r\n## When custom automation pays off\r\n\r\nA custom workflow — built around your process and connected to your systems — is worth considering when:\r\n\r\n- **The process is specific to your business.** Your quoting rules, approval steps or product data don’t match any product’s assumptions.\r\n- **The work spans several systems.** The value comes from moving information between your CRM, inbox, accounting and operations tools — something no single product does for you.\r\n- **A tool would force a worse process.** If adopting a product means re-keying data or adding manual checks, you may be paying for the subscription *and* the workaround.\r\n- **Control matters.** You need specific review steps, audit logs, data residency or behaviour that a general product doesn’t offer.\r\n\r\nCustom does not have to mean large. Many effective automations are small, focused workflows that connect existing tools and use an AI model for one step — such as reading an incoming document or classifying a request.\r\n\r\n## Compare the total cost, not the starting price\r\n\r\n| Cost to consider | Off-the-shelf | Custom |\r\n|---|---|---|\r\n| Upfront | Low — setup and training | Higher — discovery, build and testing |\r\n| Ongoing | Per-user or usage subscription | Hosting, model usage, monitoring |\r\n| Integration | Often limited to built-in connectors | Designed for your systems |\r\n| Change | Depends on the vendor’s roadmap | You decide, but you maintain it |\r\n| Exit | Depends on data export options | You own the workflow and data flows |\r\n\r\nThe cheapest option in month one is not always the cheapest in year two. Equally, a custom build that needs constant attention can cost more than it saves. Estimate both over a realistic period, including the time your team spends working around limitations.\r\n\r\n## The hybrid approach most businesses end up with\r\n\r\nIn practice, the answer is rarely all one or the other. A common pattern is:\r\n\r\n1. Use off-the-shelf products for common, standalone needs.\r\n2. Connect them with a small amount of [custom integration](/solutions/technology-integration) so data flows without re-keying.\r\n3. Build custom AI steps only where the process is distinctive and the value is clear.\r\n\r\n## Questions to ask before you commit\r\n\r\n- What exactly will this tool or workflow do, step by step, in our process?\r\n- How will we measure whether it works — and what is our baseline today?\r\n- Where does our data go, who can access it, and can we get it back out?\r\n- What happens when it gets something wrong? Who reviews, and how?\r\n- Who maintains it after launch?\r\n\r\nIf you want an independent view of your options, our [business strategy and consulting](/solutions/strategy-consulting) work includes vendor-neutral tool recommendations — and we will tell you when an existing product is the better answer. You can also start with our guide on [where to start with AI](/insights/where-to-start-with-ai-small-business).\r\n"
+    },
+    {
+      "slug": "resilient-supply-chain-visibility",
+      "file": "insights/resilient-supply-chain-visibility.md",
+      "data": {
+        "title": "Building a More Resilient Supply Chain Starts with Visibility",
+        "seoTitle": "A Resilient Supply Chain Starts with Visibility",
+        "description": "Before forecasting models or optimisation engines, supply chain teams need one reliable view of what is happening. Here’s how to build it step by step.",
+        "category": "Supply Chain Innovation",
+        "image": "ins-supply",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-09-16",
+        "tags": [
+          "supply chain",
+          "logistics",
+          "inventory",
+          "forecasting"
+        ],
+        "services": [
+          "supply-chain-intelligence",
+          "data-analytics"
+        ]
+      },
+      "content": "\r\nSupply chain resilience is often discussed in terms of advanced forecasting and optimisation. Those tools are valuable — but they depend on something more basic: **knowing what is happening right now.**\r\n\r\n## The visibility problem\r\n\r\nIn many businesses, the status of an order, a shipment or a stock level is spread across email threads, carrier portals, ERP screens and spreadsheets. Answering a simple question — *“Will this customer’s order arrive on time?”* — can take several people and several systems.\r\n\r\n## Step 1: Define the critical questions\r\n\r\nStart with the questions your team asks most often:\r\n\r\n- What is in transit, and is any of it late?\r\n- Which products are at risk of running out?\r\n- Which suppliers are consistently late or variable?\r\n\r\nEach question tells you which data you need and how fresh it must be.\r\n\r\n## Step 2: Bring the data together\r\n\r\nConnect your order, inventory and shipment data into a single model. This might mean integrating carrier updates, ERP exports and warehouse systems. Data quality issues will surface — that’s a feature, not a bug. Fixing them improves every decision downstream.\r\n\r\n## Step 3: Manage by exception\r\n\r\nA dashboard showing everything quickly becomes a dashboard nobody reads. Instead, design **alerts and exception lists**: shipments running late, stock below safety levels, suppliers outside agreed lead times. Your team’s attention goes where it’s needed.\r\n\r\n## Step 4: Add intelligence where it pays\r\n\r\nWith reliable visibility in place, more advanced capabilities become practical:\r\n\r\n- **Demand forecasting** to support purchasing decisions.\r\n- **Inventory optimisation** to balance availability with working capital.\r\n- **Predicted delays** based on historical carrier and route performance.\r\n\r\n## The takeaway\r\n\r\nResilience isn’t a single system. It’s the ability to see problems early and respond well. Visibility is the foundation — and it’s often the fastest, most practical place to start.\r\n"
+    },
+    {
+      "slug": "where-to-start-with-ai-small-business",
+      "file": "insights/where-to-start-with-ai-small-business.md",
+      "data": {
+        "title": "Where to Start with AI: A Practical Guide for Small and Growing Businesses",
+        "seoTitle": "Where to Start with AI: A Guide for Small Businesses",
+        "description": "Skip the hype. A step-by-step way for founders and SME leaders to find the first AI use case that is genuinely worth doing.",
+        "category": "AI for SMEs",
+        "image": "ins-ai-start",
+        "author": "LARA Solutions Editorial Team",
+        "date": "2026-10-28",
+        "featured": true,
+        "tags": [
+          "ai strategy",
+          "small business",
+          "automation",
+          "getting started"
+        ],
+        "services": [
+          "ai-automation",
+          "strategy-consulting"
+        ]
+      },
+      "content": "\r\nMost business owners we speak to aren’t asking *whether* AI matters. They’re asking a more useful question: **where do we actually start?**\r\n\r\nThe answer is rarely “with the most impressive technology.” It’s with the most annoying, repetitive, well-understood problem in your business.\r\n\r\n## 1. Start with work, not with tools\r\n\r\nBefore looking at any AI product, list the tasks your team repeats every week. Good candidates usually share three traits:\r\n\r\n- **They happen often** — daily or weekly, not once a quarter.\r\n- **They follow recognisable patterns** — the same questions, documents or decisions in slightly different forms.\r\n- **Mistakes are visible and fixable** — a person can review the output.\r\n\r\nAnswering routine customer emails, extracting details from invoices, summarising calls into your CRM and preparing weekly reports all tend to fit.\r\n\r\n## 2. Estimate the value honestly\r\n\r\nFor each candidate, write down roughly how many hours it takes per week and who does it. You don’t need precision — you need a ranking. The task that consumes the most skilled time is usually the best first target, because the people freed up can move to higher-value work.\r\n\r\n## 3. Check your data and process readiness\r\n\r\nAI amplifies whatever you give it. If a process is inconsistent, or the information it depends on lives in five different places, fix that first. Sometimes the most valuable outcome of an “AI project” is a cleaner process that would have been worth doing anyway.\r\n\r\n## 4. Run a small, measured pilot\r\n\r\nPick one use case. Agree a baseline — time spent, response times, error rates — and a clear definition of success. Keep a human in the loop at the start and review results weekly. A pilot that runs for a few weeks and teaches you something is far more valuable than a grand plan that never ships.\r\n\r\n## 5. Decide what to scale\r\n\r\nIf the pilot works, expand it carefully: more volume, more channels, or the next use case on your list. If it doesn’t, you’ve learned cheaply — and you probably understand your process better than before.\r\n\r\n## Common pitfalls to avoid\r\n\r\n- **Automating a broken process.** You’ll just get broken results faster.\r\n- **Skipping governance.** Decide early what data the system can access and when a human must review.\r\n- **Measuring nothing.** Without a baseline, you can’t tell whether it worked.\r\n\r\n## The bottom line\r\n\r\nAI adoption for a small business isn’t a moonshot. It’s a series of practical, measurable improvements — each one freeing up time and building confidence for the next.\r\n\r\n*If you’d like a quick, preliminary view of where your business could start, try our AI Opportunity Finder on the homepage.*\r\n"
+    }
+  ],
+  "caseStudies": [
+    {
+      "slug": "ai-customer-support-automation",
+      "file": "case-studies/ai-customer-support-automation.md",
+      "data": {
+        "title": "AI Customer Support Automation for a Growing Online Retailer",
+        "summary": "How an e-commerce business could answer routine order and returns questions instantly, while giving its support team more time for complex cases.",
+        "type": "illustrative",
+        "industry": "Retail & E-commerce",
+        "category": "AI Customer Support Automation",
+        "challenge": "A growing online retailer receives a high volume of repetitive questions about order status, delivery times and returns. Response times stretch during peak periods and the support team spends most of its day on questions that have standard answers.",
+        "solution": "A knowledge-grounded AI support assistant connected to the order management system, able to answer routine questions, look up order status securely and hand off complex or sensitive cases to a human agent with a full conversation summary.",
+        "technology": [
+          "Large language model (via secure API)",
+          "Retrieval over help-centre content",
+          "Order management system API",
+          "Helpdesk integration"
+        ],
+        "approach": [
+          "Analyse a sample of historical tickets to identify the most common, well-defined question types.",
+          "Consolidate help-centre content into a single, reviewed knowledge base the assistant is allowed to use.",
+          "Integrate order lookups with strict identity checks and read-only access.",
+          "Define escalation rules so complaints, larger refunds and unclear requests always go to a person.",
+          "Pilot on one channel, review conversations weekly and refine before expanding."
+        ],
+        "results": "Not applicable — this is an illustrative scenario, not a completed client project. In a real engagement we would agree baseline measures up front, such as first-response time, the share of conversations resolved without escalation, customer satisfaction and agent time spent per ticket.",
+        "insights": [
+          "The quality of the knowledge base matters more than the choice of model.",
+          "Clear escalation rules build trust with both customers and the support team.",
+          "Start with a narrow set of question types and expand once accuracy is proven."
+        ],
+        "date": "2026-10-01",
+        "order": 1,
+        "cover": "case-support",
+        "services": [
+          "ai-automation",
+          "technology-integration"
+        ]
+      },
+      "content": "\r\n## The situation\r\n\r\nCustomer expectations for fast answers keep rising, but hiring support staff in line with order growth is expensive and slow to scale. Many questions — *“Where is my order?”*, *“How do I return this?”* — have clear, policy-based answers.\r\n\r\n## How intelligence helps\r\n\r\nAn AI assistant can handle these well-defined questions immediately, at any time of day, using only approved information. When a request falls outside its remit, it passes the case to a human agent along with a summary, so the customer never has to repeat themselves.\r\n\r\n## What makes it work\r\n\r\n- **Guardrails first.** The assistant answers only from approved content and connected systems, and declines rather than guesses.\r\n- **Humans in the loop.** Sensitive cases are routed to people by design.\r\n- **Continuous review.** Conversations are reviewed regularly to improve content and routing.\r\n\r\n> This is an illustrative solution scenario designed to show how such a system could be approached. It does not describe a specific client or claim verified results.\r\n"
+    },
+    {
+      "slug": "automated-business-reporting",
+      "file": "case-studies/automated-business-reporting.md",
+      "data": {
+        "title": "Automated Business Reporting for a Multi-Site Operator",
+        "summary": "Replacing manually assembled weekly reports with automated dashboards and narrated summaries delivered to managers every Monday morning.",
+        "type": "illustrative",
+        "industry": "Healthcare Businesses",
+        "category": "Automated Business Reporting",
+        "challenge": "A multi-site business compiles weekly performance reports by exporting data from several systems into spreadsheets. The process takes significant manager time, is prone to errors and the report often arrives too late to act on.",
+        "solution": "An automated reporting pipeline that collects operational and financial data, applies consistent KPI definitions, refreshes a dashboard and emails each site manager a concise summary highlighting changes that need attention.",
+        "technology": [
+          "Data integration pipelines",
+          "BI dashboards",
+          "Scheduled reporting",
+          "AI-generated narrative summaries (reviewed templates)"
+        ],
+        "approach": [
+          "Document the current report and agree the KPIs that truly drive decisions.",
+          "Connect source systems and automate data refreshes.",
+          "Build a dashboard with site and group views.",
+          "Add short, template-based narrative summaries that flag notable changes.",
+          "Retire the manual report once the automated version is trusted."
+        ],
+        "results": "Not applicable — this is an illustrative scenario, not a completed client project. In a real engagement we would track time spent on reporting, report timeliness and data errors found.",
+        "insights": [
+          "Fewer, better-defined KPIs make reports more useful.",
+          "Narrative summaries help non-analysts act on the numbers.",
+          "Running old and new reports side by side builds confidence before the switch."
+        ],
+        "date": "2026-08-22",
+        "order": 4,
+        "cover": "case-reporting",
+        "services": [
+          "data-analytics",
+          "ai-automation"
+        ]
+      },
+      "content": "\r\n## The situation\r\n\r\nManagers want to run their sites, not build spreadsheets. Yet without timely data they are forced to make decisions on instinct or on information that is a week old.\r\n\r\n## How intelligence helps\r\n\r\nAutomation removes the assembly work entirely. Short narrative summaries turn a dashboard into a briefing — “bookings at one site are below their recent average” — so attention goes straight to what changed.\r\n\r\n## What makes it work\r\n\r\n- KPI definitions agreed once and applied everywhere.\r\n- Delivery where managers already work: inbox or chat.\r\n- A clear owner for data quality.\r\n\r\n> This is an illustrative solution scenario. It does not describe a specific client or claim verified results.\r\n"
+    },
+    {
+      "slug": "lead-qualification-system",
+      "file": "case-studies/lead-qualification-system.md",
+      "data": {
+        "title": "Intelligent Lead Qualification for a Real Estate Agency",
+        "summary": "Capturing, qualifying and routing property enquiries automatically, so agents respond to the most promising prospects first.",
+        "type": "illustrative",
+        "industry": "Real Estate",
+        "category": "Lead Qualification Systems",
+        "challenge": "A real estate agency receives enquiries from portals, its website, social media and phone calls. Agents manually sort through them, follow-up is inconsistent and promising buyers sometimes wait too long for a response.",
+        "solution": "A lead management workflow that captures enquiries from all channels into the CRM, asks a few qualifying questions through a website assistant, scores each lead against agreed criteria and routes it to the right agent with an instant acknowledgement to the prospect.",
+        "technology": [
+          "CRM integration",
+          "Website assistant for qualification questions",
+          "Rule-based and AI-assisted lead scoring",
+          "Automated email and messaging follow-up"
+        ],
+        "approach": [
+          "Map every enquiry source and current follow-up practice.",
+          "Agree qualification criteria with the sales team — budget, timeline, property type, location.",
+          "Centralise capture in the CRM and add automatic acknowledgements.",
+          "Introduce transparent scoring and routing rules, reviewed with agents.",
+          "Monitor response times and refine criteria based on outcomes."
+        ],
+        "results": "Not applicable — this is an illustrative scenario, not a completed client project. In a real engagement we would track response time to new enquiries, lead-to-viewing conversion and agent time spent on unqualified enquiries.",
+        "insights": [
+          "Speed of first response is one of the simplest levers to improve.",
+          "Scoring rules should be transparent so agents trust and refine them.",
+          "Automation should make prospects feel attended to, not processed."
+        ],
+        "date": "2026-08-10",
+        "order": 5,
+        "cover": "case-leads",
+        "services": [
+          "digital-marketing",
+          "ai-automation"
+        ]
+      },
+      "content": "\r\n## The situation\r\n\r\nIn property, timing matters. When enquiries arrive from many channels, the best prospects can be lost in the noise.\r\n\r\n## How intelligence helps\r\n\r\nEvery enquiry is captured, acknowledged and qualified automatically. Agents start their day with a prioritised list rather than an inbox.\r\n\r\n## What makes it work\r\n\r\n- One place where every enquiry lands.\r\n- Criteria the agents helped define.\r\n- Follow-up that feels personal, even when it is automated.\r\n\r\n> This is an illustrative solution scenario. It does not describe a specific client or claim verified results.\r\n"
+    },
+    {
+      "slug": "marketing-campaign-intelligence",
+      "file": "case-studies/marketing-campaign-intelligence.md",
+      "data": {
+        "title": "Marketing Campaign Intelligence for a B2B Services Firm",
+        "summary": "Connecting campaign, website and CRM data so a marketing team can see which activities create real pipeline — and shift budget accordingly.",
+        "type": "illustrative",
+        "industry": "Finance & Professional Services",
+        "category": "Marketing Campaign Intelligence",
+        "challenge": "A B2B professional services firm runs campaigns across search, social, email and events, but data sits in separate tools. The team can report clicks and leads, yet cannot confidently say which activities lead to qualified opportunities and revenue.",
+        "solution": "A unified marketing analytics layer that connects ad platforms, web analytics and the CRM, with consistent campaign tagging, a shared funnel definition and dashboards showing pipeline contribution by channel and campaign.",
+        "technology": [
+          "Web analytics and tag management",
+          "CRM integration",
+          "Data warehouse",
+          "BI dashboards",
+          "AI-assisted segmentation"
+        ],
+        "approach": [
+          "Agree a shared definition of a qualified lead and opportunity between marketing and sales.",
+          "Introduce a consistent campaign tagging convention across all channels.",
+          "Connect data sources into a single model and validate it against CRM records.",
+          "Build dashboards for leadership and channel owners, with a monthly review rhythm.",
+          "Use segmentation to identify which audiences progress furthest through the funnel."
+        ],
+        "results": "Not applicable — this is an illustrative scenario, not a completed client project. In a real engagement we would track measures such as cost per qualified opportunity, lead-to-opportunity conversion and time from first touch to opportunity.",
+        "insights": [
+          "Alignment on definitions between marketing and sales is the real foundation.",
+          "Imperfect but consistent attribution is more useful than perfect but inconsistent data.",
+          "Dashboards only create value when paired with a regular decision-making routine."
+        ],
+        "date": "2026-09-20",
+        "order": 2,
+        "cover": "case-marketing",
+        "services": [
+          "digital-marketing",
+          "data-analytics"
+        ]
+      },
+      "content": "\r\n## The situation\r\n\r\nWhen every channel reports its own success metrics, budget decisions become a debate rather than an analysis. Leadership wants to know what is actually generating business.\r\n\r\n## How intelligence helps\r\n\r\nBy joining campaign data to CRM outcomes, the team can follow prospects from first interaction to opportunity. AI-assisted segmentation then highlights the audience characteristics most associated with progression, informing targeting and messaging.\r\n\r\n## What makes it work\r\n\r\n- A single, agreed funnel definition.\r\n- Disciplined campaign tagging.\r\n- A recurring review where insights become budget decisions.\r\n\r\n> This is an illustrative solution scenario. It does not describe a specific client or claim verified results.\r\n"
+    },
+    {
+      "slug": "supply-chain-demand-forecasting",
+      "file": "case-studies/supply-chain-demand-forecasting.md",
+      "data": {
+        "title": "Demand Forecasting for a Multi-Location Distributor",
+        "summary": "Using sales history, seasonality and planner knowledge to forecast demand by product and location, supporting better purchasing and stock decisions.",
+        "type": "illustrative",
+        "industry": "Logistics",
+        "category": "Supply Chain Demand Forecasting",
+        "challenge": "A distributor with several warehouses plans purchasing in spreadsheets based on recent sales and planner experience. Some products run out at busy times while others sit in stock for months, tying up working capital and space.",
+        "solution": "A forecasting system that produces demand forecasts by product and location, highlights items at risk of stock-out or overstock, and lets planners review and adjust forecasts with their market knowledge before purchase orders are raised.",
+        "technology": [
+          "Time-series forecasting models",
+          "ERP / inventory system integration",
+          "Planner review interface",
+          "Automated exception alerts"
+        ],
+        "approach": [
+          "Assess data quality and history for each product group; treat sparse items differently.",
+          "Establish a simple baseline forecast to measure improvement against.",
+          "Build and validate forecasting models, reporting accuracy by product segment.",
+          "Give planners a review screen to accept, adjust and comment on forecasts.",
+          "Run the new process alongside the existing one before switching over."
+        ],
+        "results": "Not applicable — this is an illustrative scenario, not a completed client project. In a real engagement we would measure forecast accuracy against the baseline, stock-out frequency, inventory levels and planner time spent.",
+        "insights": [
+          "Forecasts should support planners, not replace their judgement.",
+          "Segmenting products by demand pattern avoids forcing one model to fit everything.",
+          "Exception-based workflows focus attention where it matters."
+        ],
+        "date": "2026-09-05",
+        "order": 3,
+        "cover": "case-forecasting",
+        "services": [
+          "supply-chain-intelligence",
+          "data-analytics"
+        ]
+      },
+      "content": "\r\n## The situation\r\n\r\nInventory decisions balance two risks: running out and disappointing customers, or holding too much and tying up cash. Spreadsheet planning struggles with seasonality and the sheer number of product–location combinations.\r\n\r\n## How intelligence helps\r\n\r\nForecasting models handle the volume, while planners focus on the exceptions and on information the data can’t see — a new contract, a promotion, a supplier change.\r\n\r\n## What makes it work\r\n\r\n- A measured baseline, so improvement is visible rather than assumed.\r\n- A planner review step that captures local knowledge.\r\n- Alerts that surface the few items needing action today.\r\n\r\n> This is an illustrative solution scenario. It does not describe a specific client or claim verified results.\r\n"
+    }
+  ]
+}

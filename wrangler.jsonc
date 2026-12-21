@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
-  "name": "lara-solutions-website",
+  "name": "larasolutions",
   "compatibility_date": "2026-12-17",
   "compatibility_flags": [
     "global_fetch_strictly_public"
@@ -13,7 +13,7 @@
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "lara-solutions-website"
+      "service": "larasolutions"
     }
   ],
   "images": {

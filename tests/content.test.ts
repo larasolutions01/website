@@ -25,3 +25,10 @@ describe("CMS content", () => {
     for (const i of industries) for (const s of i.services) expect(slugs.has(s)).toBe(true);
   });
 });
+
+describe("content bundle", () => {
+  it("src/content/generated/content.json matches the Markdown in content/ (run `npm run content` if not)", async () => {
+    const { execFileSync } = await import("node:child_process");
+    expect(() => execFileSync(process.execPath, ["scripts/bundle-content.mjs", "--check"], { stdio: "pipe" })).not.toThrow();
+  });
+});
