@@ -46,6 +46,8 @@ export interface AccountRow {
   lastSignInAt: string | null;
   email?: string;
   provider?: string;
+  /** Created for the admin area, not by an AI Lab sign-up. */
+  staffOnly?: boolean;
 }
 export interface UsageRow {
   createdAt: string;
@@ -273,7 +275,7 @@ export function buildInsights(input: InsightsInput) {
       // One cohort followed through: accounts created in this period, and how far each got.
       funnel: input.accounts
         ? (() => {
-            const cohort = input.accounts.filter((a) => inWindow(a.createdAt, from));
+            const cohort = input.accounts.filter((a) => !a.staffOnly && inWindow(a.createdAt, from));
             const withProfile = new Set((input.members ?? []).map((m) => m.id));
             const usedTool = new Set((input.usage ?? []).filter((u) => u.status === "ok").map((u) => u.userId));
             return [

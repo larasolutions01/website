@@ -1,5 +1,4 @@
-import { cookies } from "next/headers";
-import { ADMIN_COOKIE, verifySessionToken } from "@/lib/server/admin-auth";
+import { adminForRoute } from "@/lib/server/staff/access";
 import { filterMembers, isMemberFilter, loadMembers, membersToCsv } from "@/lib/server/members";
 
 export const runtime = "nodejs";
@@ -7,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 /** GET /admin/members.csv[?q=&filter=] — LARA AI members as CSV (admin only). */
 export async function GET(request: Request) {
-  const jar = await cookies();
-  if (!(await verifySessionToken(jar.get(ADMIN_COOKIE)?.value))) return new Response("Unauthorized", { status: 401 });
+  const refused = await adminForRoute();
+  if (refused) return refused;
   const sp = new URL(request.url).searchParams;
   const filter = sp.get("filter");
   const { members } = await loadMembers();

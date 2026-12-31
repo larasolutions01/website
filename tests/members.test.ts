@@ -108,4 +108,10 @@ describe("member directory", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("doesn't list staff-only logins as unfinished AI Lab sign-ups", () => {
+    const staff = { id: "s1", email: "staff@example.test", provider: "email", createdAt: "2026-12-01T00:00:00Z", confirmed: true, lastSignInAt: null };
+    expect(mergeMembers([], [staff], null, []).incomplete).toHaveLength(1);
+    expect(mergeMembers([], [{ ...staff, staffOnly: true }], null, []).incomplete).toEqual([]);
+  });
 });

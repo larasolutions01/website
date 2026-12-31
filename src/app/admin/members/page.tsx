@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, Search, Users } from "lucide-react";
-import { requireAdmin } from "../actions";
+import { requireAdmin } from "@/lib/server/staff/access";
 import { filterMembers, isMemberFilter, loadMembers, MEMBER_FILTERS, type MemberFilter } from "@/lib/server/members";
 import { getTool } from "@/lib/ai-tools/registry";
 import { Note } from "@/components/admin/ui";

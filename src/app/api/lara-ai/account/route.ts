@@ -1,6 +1,7 @@
 import { authenticate, deleteAuthUser, supabaseServerConfig } from "@/lib/lara-ai/server/supabase";
 import { AUTH_MESSAGES, reply } from "@/lib/lara-ai/server/respond";
 import { site } from "@/content/site";
+import { isStaffLogin } from "@/lib/server/staff/sign-in";
 
 /** DELETE /api/lara-ai/account — permanently delete the signed-in member's account and profile. */
 export const runtime = "nodejs";
@@ -16,6 +17,9 @@ export async function DELETE(request: Request) {
     });
   }
   try {
+    if (await isStaffLogin(auth.user.id)) {
+      return reply(409, { error: "This login is also used for the LARA Admin area, so it can't be deleted here. Ask an owner to remove your staff access first.", code: "staff_login" });
+    }
     await deleteAuthUser(auth.user.id);
     return reply(200, { deleted: true });
   } catch (e) {

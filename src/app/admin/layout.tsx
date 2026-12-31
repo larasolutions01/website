@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { ArrowUpRight, FileEdit, LogOut } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { AdminNav } from "@/components/admin/AdminNav";
-import { ADMIN_COOKIE, verifySessionToken } from "@/lib/server/admin-auth";
+import { adminAccess } from "@/lib/server/staff/access";
+import { can, PERMISSIONS, type Permission } from "@/lib/staff/roles";
 import { logout } from "./actions";
 
 export const metadata: Metadata = {
@@ -18,9 +18,11 @@ function supabaseDashboard() {
   return ref ? `https://supabase.com/dashboard/project/${ref}` : null;
 }
 
-/** The admin area's own frame (no website header/footer). Pages check the session themselves. */
+/** The admin area's own frame (no website header/footer). Pages check access themselves. */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const signedIn = await verifySessionToken((await cookies()).get(ADMIN_COOKIE)?.value);
+  const access = await adminAccess();
+  const permissions: Permission[] = !access ? [] : access.via === "staff" ? PERMISSIONS.filter((p) => can(access.staff.role, p)) : ["insights"];
+  const showSiteTools = permissions.includes("insights");
   const supabase = supabaseDashboard();
   const external = [
     { label: "Google Analytics", href: "https://analytics.google.com/" },
@@ -33,15 +35,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="flex min-h-dvh flex-col bg-[#F3F6FC]">
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#081427]/95 text-white backdrop-blur-md">
         <div className="mx-auto flex min-h-16 w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="flex items-center gap-2.5">
               <Logo variant="white" href={null} className="h-10" />
               <span className="rounded-full bg-white/12 px-2.5 py-0.5 font-display text-xs font-bold tracking-wider">ADMIN</span>
             </span>
-            {signedIn && <AdminNav />}
+            {access && <AdminNav permissions={permissions} />}
           </div>
-          {signedIn && (
+          {access && (
             <div className="flex flex-wrap items-center gap-1 text-sm">
+              {showSiteTools && (<>
               <a href="/cms/" className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-white/75 hover:bg-white/8 hover:text-white">
                 <FileEdit aria-hidden className="size-4" /> Content
               </a>
@@ -59,6 +62,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                   ))}
                 </ul>
               </details>
+              </>)}
+              {access.via === "staff" && <span className="px-2 text-white/75">{access.staff.name}</span>}
               <form action={logout}>
                 <button type="submit" className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-white/75 hover:bg-white/8 hover:text-white">
                   <LogOut aria-hidden className="size-4" /> Sign out

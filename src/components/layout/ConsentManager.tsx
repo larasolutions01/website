@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import Script from "next/script";
 import { AnimatePresence, motion } from "motion/react";
 import { Cookie } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { analyticsAllowed } from "@/lib/analytics";
 
 const GTM = process.env.NEXT_PUBLIC_GTM_ID;
 const GA = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
@@ -17,11 +19,12 @@ export const OPEN_CONSENT_EVENT = "lara:open-consent";
 
 /**
  * Consent-aware analytics. Nothing is loaded until the visitor opts in.
- * Renders nothing at all when no analytics IDs are configured.
+ * Renders nothing at all when no analytics IDs are configured, or in the admin area.
  */
 export function ConsentManager() {
   const [choice, setChoice] = useState<Choice>(null);
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!GTM && !GA) return;
@@ -38,7 +41,7 @@ export function ConsentManager() {
     return () => window.removeEventListener(OPEN_CONSENT_EVENT, reopen);
   }, []);
 
-  if (!GTM && !GA) return null;
+  if ((!GTM && !GA) || !analyticsAllowed(pathname)) return null;
 
   const decide = (c: Exclude<Choice, null>) => {
     setChoice(c);

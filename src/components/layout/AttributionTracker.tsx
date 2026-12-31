@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { captureAttribution, track } from "@/lib/analytics";
+import { analyticsAllowed, captureAttribution, track } from "@/lib/analytics";
 
 /**
  * Records first-touch attribution for the session (incl. visits referred by
@@ -10,6 +10,7 @@ import { captureAttribution, track } from "@/lib/analytics";
  */
 export function AttributionTracker() {
   useEffect(() => {
+    if (!analyticsAllowed(window.location.pathname)) return;
     const a = captureAttribution();
     if (a?.aiSource) {
       // Delay slightly so the consented analytics tag (if any) has loaded.

@@ -1,0 +1,194 @@
+/**
+ * Staff sign-in for real: Supabase Auth, authenticator codes and the database,
+ * then the running site. Needs a local Supabase; the last part also needs the
+ * site running against it (TEST_BASE_URL). See docs/ADMIN.md.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ADMIN_COOKIE, createSessionToken } from "@/lib/server/admin-auth";
+import { finishInvite, finishSignIn, isStaffLogin, readInvite, startInvite, startSignIn } from "@/lib/server/staff/sign-in";
+import { analyticsAllowed } from "@/lib/analytics";
+import { auth, createUser, hasLocalSupabase, memberToken, newEmail, newToken, PUBLIC_KEY, rest, rpc, sha256, testEnv, totp } from "./helpers/local-supabase";
+import type { Role } from "@/lib/staff/roles";
+
+const PASSWORD = "a made-up long password";
+const client = () => ({ ip: `test-${randomUUID()}`, userAgent: "vitest" });
+let owner = "";
+
+async function invite(role: Role, email = newEmail(role)) {
+  const token = newToken();
+  const r = await rpc("staff_create_invite", { p_actor: owner, p_token_hash: sha256(token), p_email: email, p_name: `Test ${role}`, p_role: role });
+  expect(r.ok, JSON.stringify(r.body)).toBe(true);
+  return { token, email };
+}
+/** Go through the invite exactly as a person would. */
+async function join(role: Role, email?: string, password = PASSWORD) {
+  const inv = await invite(role, email);
+  const one = await startInvite(inv.token, password, client());
+  if (!one.ok) throw new Error(one.error);
+  const two = await finishInvite(inv.token, one.pending, one.factorId, totp(one.secret), client());
+  if (!two.ok) throw new Error(two.error);
+  const id = (await rest(`staff_members?email=eq.${inv.email}&select=user_id`)).body[0].user_id as string;
+  return { id, email: inv.email, secret: one.secret, factorId: one.factorId, session: two.session, token: inv.token };
+}
+
+beforeAll(async () => {
+  if (!hasLocalSupabase) return;
+  for (const [k, v] of Object.entries(testEnv)) vi.stubEnv(k, v);
+  const email = newEmail("live-owner");
+  owner = await createUser(email);
+  const r = await rest("staff_members", { method: "POST", body: JSON.stringify({ user_id: owner, email, full_name: "Live Owner", role: "owner", factor_id: randomUUID() }) });
+  expect(r.ok, JSON.stringify(r.body)).toBe(true);
+});
+afterAll(() => vi.unstubAllEnvs());
+
+describe.skipIf(!hasLocalSupabase)("signing in", { concurrent: true, timeout: 20_000 }, () => {
+  it("takes an invited person from link to session, then lets them sign in again", async () => {
+    const p = await join("accounts");
+    expect((await rpc("staff_session_lookup", { p_token_hash: sha256(p.session) })).body[0].role).toBe("accounts");
+    const c = client();
+    const one = await startSignIn(p.email.toUpperCase(), PASSWORD, c);
+    if (!one.ok) throw new Error(one.error);
+    // The password step alone opens nothing.
+    expect((await rpc("staff_session_lookup", { p_token_hash: sha256(one.pending) })).body).toEqual([]);
+    expect((await finishSignIn(one.pending, "000000", c)).ok).toBe(false);
+    const two = await finishSignIn(one.pending, totp(p.secret), c);
+    expect(two).toMatchObject({ ok: true, role: "accounts" });
+    // The link can't be used again.
+    expect((await readInvite(p.token, client())).ok).toBe(false);
+  });
+
+  it("refuses an AI Lab member with a correct password", async () => {
+    const email = newEmail("ailab");
+    await createUser(email, PASSWORD);
+    const wrong = await startSignIn(email, "not the password", client());
+    const right = await startSignIn(email, PASSWORD, client());
+    expect(right.ok).toBe(false);
+    expect(right).toEqual(wrong); // gives nothing away
+  });
+
+  it("refuses an authenticator the member added for themselves", async () => {
+    // A password thief who isn't past the authenticator must not be able to swap it.
+    const p = await join("accounts");
+    const token = await memberToken(p.email, PASSWORD);
+    const enrol = await auth("factors", { method: "POST", body: JSON.stringify({ factor_type: "totp", friendly_name: "mine" }) }, PUBLIC_KEY, token);
+    expect(enrol.ok).toBe(false);
+    const drop = await auth(`factors/${p.factorId}`, { method: "DELETE" }, PUBLIC_KEY, token);
+    expect(drop.ok).toBe(false);
+  });
+
+  it("refuses someone who was removed, between the two steps and afterwards", async () => {
+    const p = await join("accounts");
+    const one = await startSignIn(p.email, PASSWORD, client());
+    if (!one.ok) throw new Error(one.error);
+    await rpc("staff_remove", { p_actor: owner, p_user: p.id });
+    expect((await finishSignIn(one.pending, totp(p.secret), client())).ok).toBe(false);
+    expect((await startSignIn(p.email, PASSWORD, client())).ok).toBe(false);
+    expect((await rpc("staff_session_lookup", { p_token_hash: sha256(p.session) })).body).toEqual([]);
+  });
+
+  it("makes an existing AI Lab member prove their own password on an invite", async () => {
+    const email = newEmail("both");
+    await createUser(email, PASSWORD);
+    const inv = await invite("viewer", email);
+    expect(await startInvite(inv.token, "a different long password", client())).toMatchObject({ ok: false });
+    expect(await startInvite(inv.token, PASSWORD, client())).toMatchObject({ ok: true });
+  });
+
+  it("wants a long password on an invite", async () => {
+    const inv = await invite("viewer");
+    expect(await startInvite(inv.token, "short", client())).toMatchObject({ ok: false, error: expect.stringContaining("12") });
+  });
+
+  it("replaces the authenticator after a reset, and the old one stops working", async () => {
+    const p = await join("viewer");
+    const token = newToken();
+    await rpc("staff_create_reset", { p_actor: owner, p_user: p.id, p_token_hash: sha256(token) });
+    expect(await startSignIn(p.email, PASSWORD, client())).toMatchObject({ ok: false, error: expect.stringContaining("reset") });
+    const one = await startInvite(token, PASSWORD, client());
+    if (!one.ok) throw new Error(one.error);
+    expect(await finishInvite(token, one.pending, one.factorId, totp(one.secret), client())).toMatchObject({ ok: true, role: "viewer" });
+    const again = await startSignIn(p.email, PASSWORD, client());
+    if (!again.ok) throw new Error(again.error);
+    expect((await finishSignIn(again.pending, totp(p.secret), client())).ok).toBe(false);
+    expect((await finishSignIn(again.pending, totp(one.secret), client())).ok).toBe(true);
+  });
+
+  it("stops guessing after five wrong passwords or codes", async () => {
+    const p = await join("viewer");
+    const c = client();
+    for (let i = 0; i < 5; i++) await startSignIn(p.email, `wrong ${i}`, c);
+    expect(await startSignIn(p.email, PASSWORD, c)).toMatchObject({ ok: false, error: expect.stringContaining("Too many") });
+    const one = await startSignIn(p.email, PASSWORD, client()); // the real person, elsewhere, isn't locked out
+    if (!one.ok) throw new Error(one.error);
+    for (let i = 0; i < 5; i++) await finishSignIn(one.pending, "000000", client());
+    expect(await finishSignIn(one.pending, totp(p.secret), client())).toMatchObject({ ok: false, error: expect.stringContaining("Too many") });
+  });
+
+  it("knows which logins are staff", async () => {
+    const p = await join("viewer");
+    expect(await isStaffLogin(p.id)).toBe(true);
+    expect(await isStaffLogin(await createUser(newEmail()))).toBe(false);
+  });
+});
+
+const BASE = process.env.TEST_BASE_URL ?? "";
+describe.skipIf(!hasLocalSupabase || !BASE)("the running site", { concurrent: true, timeout: 60_000 }, () => {
+  const get = async (path: string, cookie = "") => {
+    const r = await fetch(BASE + path, { headers: { cookie }, redirect: "manual" });
+    const html = await r.text();
+    // Next may answer a redirect in the page itself once it has started streaming.
+    const to = r.headers.get("location") ?? /NEXT_REDIRECT;replace;([^;]+);/.exec(html)?.[1] ?? null;
+    return { status: r.status, to: to && to.replace(BASE, ""), html, headers: r.headers };
+  };
+  const PAGES = ["/admin/accounts", "/admin/staff", "/admin/activity"];
+  const LEADS = ["/admin", "/admin/leads", "/admin/members"];
+  const CSV = ["/admin/leads.csv", "/admin/members.csv"];
+
+  it("closes Accounts to strangers, the old password, AI Lab members and removed staff", async () => {
+    const email = newEmail("ailab");
+    await createUser(email);
+    const removed = await join("accounts");
+    await rpc("staff_remove", { p_actor: owner, p_user: removed.id });
+    const old = `${ADMIN_COOKIE}=${await createSessionToken()}`;
+    expect((await get("/admin/leads", old)).to).toBeNull(); // proves the old-password cookie is a working one
+    for (const cookie of ["", old, `lara_staff=${await memberToken(email)}`, `lara_staff=${removed.session}`, `lara_staff_pending=${await memberToken(email)}`]) {
+      for (const p of PAGES) expect((await get(p, cookie)).to).toBe("/admin/login");
+    }
+  });
+
+  it("gives each role its own pages and exports only", async () => {
+    for (const role of ["owner", "admin", "accounts", "viewer"] as const) {
+      const cookie = `lara_staff=${(await join(role)).session}`;
+      const opens = async (p: string) => (await get(p, cookie)).to === null;
+      const insights = role === "owner" || role === "admin";
+      expect(await opens("/admin/accounts"), `${role} accounts`).toBe(role !== "admin");
+      for (const p of ["/admin/staff", "/admin/activity"]) expect(await opens(p), `${role} ${p}`).toBe(role === "owner");
+      for (const p of LEADS) expect(await opens(p), `${role} ${p}`).toBe(insights);
+      for (const p of CSV) expect((await get(p, cookie)).status, `${role} ${p}`).toBe(insights ? 200 : 403);
+    }
+  });
+
+  it("never caches or indexes Accounts, and loads no analytics", async () => {
+    const r = await get("/admin/accounts", `lara_staff=${(await join("accounts")).session}`);
+    expect(r.headers.get("cache-control")).toContain("no-store");
+    expect(r.headers.get("x-robots-tag")).toContain("noindex");
+    expect(r.html).toContain("Accounts");
+  });
+
+  it("won't let staff delete their login from the AI Lab", async () => {
+    const p = await join("accounts");
+    const del = (token: string) => fetch(`${BASE}/api/lara-ai/account`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    expect((await del(await memberToken(p.email, PASSWORD))).status).toBe(409);
+    const email = newEmail("ailab");
+    await createUser(email);
+    expect((await del(await memberToken(email))).status).toBe(200);
+  });
+});
+
+describe("analytics", () => {
+  it("stays off the whole admin area and on elsewhere", () => {
+    expect(["/admin", "/admin/accounts", "/admin/invite"].map(analyticsAllowed)).toEqual([false, false, false]);
+    expect(["/", "/ai-lab", "/administration", null].map(analyticsAllowed)).toEqual([true, true, true, true]);
+  });
+});

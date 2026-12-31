@@ -87,7 +87,7 @@ describe("profile and account API", () => {
   let restCalls: { method: string; url: string; headers: Headers; body?: Record<string, unknown> }[];
 
   /** A tiny stand-in for Supabase: Auth for one member, PostgREST for their profile row, and the admin API. */
-  const supabase = (opts: { restStatus?: number } = {}) =>
+  const supabase = (opts: { restStatus?: number; staff?: { email: string; role: string; factor_id: string }[] } = {}) =>
     vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
       const u = String(url);
       const headers = new Headers(init.headers);
@@ -96,6 +96,7 @@ describe("profile and account API", () => {
           ? json({ id: "member-1", email: "priya@example.com", app_metadata: { provider: "email" }, user_metadata: meta })
           : json({ msg: "invalid JWT" }, 401);
       }
+      if (u.startsWith(`${SUPA}/rest/v1/staff_members?`)) return json(opts.staff ?? []);
       if (u.startsWith(`${SUPA}/rest/v1/${PROFILES_TABLE}`) || u.startsWith(`${SUPA}/auth/v1/admin/users/`)) {
         const method = init.method ?? "GET";
         const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
@@ -209,5 +210,14 @@ describe("profile and account API", () => {
     const del = restCalls.find((c) => c.method === "DELETE")!;
     expect(del.url).toBe(`${SUPA}/auth/v1/admin/users/member-1`);
     expect(del.headers.get("authorization")).toBe("Bearer service-role-test");
+  });
+
+  it("won't delete the login of someone who is LARA Admin staff", async () => {
+    vi.stubGlobal("fetch", supabase({ staff: [{ email: "priya@example.com", role: "owner", factor_id: "f1" }] }));
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-test");
+    const res = await call(deleteAccount, "DELETE");
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("staff_login");
+    expect(restCalls.some((c) => c.method === "DELETE")).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, BarChart3 } from "lucide-react";
-import { requireAdmin } from "./actions";
+import { requireAdmin } from "@/lib/server/staff/access";
 import { loadInsights } from "@/lib/server/insights/data";
 import { latestMembers } from "@/lib/server/members";
 import { formatDate } from "@/lib/utils";

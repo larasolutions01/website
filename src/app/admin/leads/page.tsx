@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, Inbox } from "lucide-react";
-import { requireAdmin, setLeadStatus } from "../actions";
+import { requireAdmin } from "@/lib/server/staff/access";
+import { setLeadStatus } from "../actions";
 import { LEAD_STATUSES, LEAD_TYPES, leadAttribution, leadSource, listLeads } from "@/lib/server/leads-store";
 import { formatDate, cn } from "@/lib/utils";
 

@@ -2,20 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Inbox, Users } from "lucide-react";
+import { BarChart3, History, Inbox, ReceiptIndianRupee, UserCog, Users } from "lucide-react";
+import type { Permission } from "@/lib/staff/roles";
 import { cn } from "@/lib/utils";
 
-const LINKS = [
-  { href: "/admin", label: "Insights", icon: BarChart3, match: (p: string) => p === "/admin" },
-  { href: "/admin/leads", label: "Leads", icon: Inbox, match: (p: string) => p.startsWith("/admin/leads") },
-  { href: "/admin/members", label: "Members", icon: Users, match: (p: string) => p.startsWith("/admin/members") },
+const LINKS: { href: string; label: string; icon: typeof BarChart3; needs: Permission; match: (p: string) => boolean }[] = [
+  { href: "/admin", label: "Insights", icon: BarChart3, needs: "insights", match: (p) => p === "/admin" },
+  { href: "/admin/leads", label: "Leads", icon: Inbox, needs: "insights", match: (p) => p.startsWith("/admin/leads") },
+  { href: "/admin/members", label: "Members", icon: Users, needs: "insights", match: (p) => p.startsWith("/admin/members") },
+  { href: "/admin/accounts", label: "Accounts", icon: ReceiptIndianRupee, needs: "accounts:read", match: (p) => p.startsWith("/admin/accounts") },
+  { href: "/admin/staff", label: "Staff", icon: UserCog, needs: "staff", match: (p) => p.startsWith("/admin/staff") },
+  { href: "/admin/activity", label: "Activity", icon: History, needs: "staff", match: (p) => p.startsWith("/admin/activity") },
 ];
 
-export function AdminNav() {
+/** Links this person can use. Hiding a link is only tidiness: each page checks access itself. */
+export function AdminNav({ permissions }: { permissions: Permission[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Admin" className="flex items-center gap-1">
-      {LINKS.map(({ href, label, icon: Icon, match }) => {
+    <nav aria-label="Admin" className="flex flex-wrap items-center gap-1">
+      {LINKS.filter((l) => permissions.includes(l.needs)).map(({ href, label, icon: Icon, match }) => {
         const active = match(pathname);
         return (
           <Link

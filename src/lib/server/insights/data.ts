@@ -49,7 +49,7 @@ export async function loadAccounts({ env = process.env, fetchImpl = fetch }: Opt
     const res = await fetchImpl(`${svc.url}/auth/v1/admin/users?page=${page}&per_page=1000`, { headers: svc.headers, cache: "no-store", signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`Supabase Auth responded ${res.status}`);
     const body = (await res.json()) as {
-      users?: { id: string; email?: string; created_at: string; email_confirmed_at?: string | null; confirmed_at?: string | null; last_sign_in_at?: string | null; app_metadata?: { provider?: string } }[];
+      users?: { id: string; email?: string; created_at: string; email_confirmed_at?: string | null; confirmed_at?: string | null; last_sign_in_at?: string | null; app_metadata?: { provider?: string; staff_only?: boolean } }[];
     };
     const users = body.users ?? [];
     for (const u of users)
@@ -60,6 +60,7 @@ export async function loadAccounts({ env = process.env, fetchImpl = fetch }: Opt
         createdAt: u.created_at,
         confirmed: Boolean(u.email_confirmed_at || u.confirmed_at),
         lastSignInAt: u.last_sign_in_at ?? null,
+        ...(u.app_metadata?.staff_only ? { staffOnly: true } : {}),
       });
     if (users.length < 1000) break;
   }

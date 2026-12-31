@@ -110,7 +110,7 @@ export function mergeMembers(profiles: ProfileRecord[], accounts: AccountRow[] |
 
   const withProfile = new Set(profiles.map((p) => p.id));
   const incomplete: IncompleteAccount[] = (accounts ?? [])
-    .filter((a) => !withProfile.has(a.id) && a.email)
+    .filter((a) => !withProfile.has(a.id) && a.email && !a.staffOnly)
     .map((a) => ({ email: a.email!, method: methodOf(a.provider), createdAt: a.createdAt, confirmed: a.confirmed }))
     .sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1));
 

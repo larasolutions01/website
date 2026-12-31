@@ -7,6 +7,9 @@ import type { Attribution } from "./attribution";
  * these calls are no-ops.
  */
 
+/** The admin area is never measured. */
+export const analyticsAllowed = (pathname: string | null) => !/^\/admin(\/|$)/.test(pathname ?? "");
+
 type Params = Record<string, string | number | boolean | undefined>;
 
 export function track(event: string, params: Params = {}) {
