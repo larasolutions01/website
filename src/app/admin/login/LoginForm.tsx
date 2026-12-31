@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { login, staffCode, staffSignIn, type LoginState, type SignInState } from "../actions";
 import { AuthError, AuthInput, AuthSubmit } from "./AuthFields";
@@ -19,6 +20,9 @@ function SignInSteps({ onRestart }: { onRestart: () => void }) {
       <AuthInput name="password" label="Password" type="password" required autoComplete="current-password" invalid={Boolean(state.error)} />
       <AuthError>{state.error}</AuthError>
       <AuthSubmit pending={pending}>Continue</AuthSubmit>
+      <Link href="/admin/reset-password" className="inline-flex min-h-9 items-center text-sm text-white/70 underline hover:text-white">
+        Forgot your password?
+      </Link>
     </form>
   );
 }

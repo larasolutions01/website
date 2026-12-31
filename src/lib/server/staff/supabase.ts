@@ -63,10 +63,11 @@ interface AuthReply {
   id?: string;
   email?: string;
   error_code?: string;
+  hashed_token?: string;
   totp?: { qr_code: string; secret: string };
 }
 
-async function authCall(path: string, method: "GET" | "POST" | "DELETE", { token, body }: { token?: string; body?: unknown } = {}) {
+async function authCall(path: string, method: "GET" | "POST" | "PUT" | "DELETE", { token, body }: { token?: string; body?: unknown } = {}) {
   const svc = service();
   const r = await send(`${svc.url}/auth/v1/${path}`, {
     method,
@@ -135,6 +136,40 @@ export async function checkCode(accessToken: string, factorId: string, code: str
   if (r.ok && r.body.access_token && r.body.user?.id) return { accessToken: r.body.access_token, userId: r.body.user.id, email: r.body.user.email ?? "" };
   if (r.status >= 400 && r.status < 500) return null;
   throw new StaffServiceError(`Authenticator check responded ${r.status}`);
+}
+
+// ── Forgotten passwords ────────────────────────────────────────────────────
+
+/** A one-time code proving someone can read this inbox. Supabase sends nothing; we put it in our own email. */
+export async function createResetToken(email: string) {
+  const r = await authCall("admin/generate_link", "POST", { body: { type: "recovery", email } });
+  if (!r.ok || !r.body.hashed_token) throw new StaffServiceError(`Creating a reset link responded ${r.status} ${r.body.error_code ?? ""}`);
+  return r.body.hashed_token;
+}
+
+/** Use up a reset token. Null if it expired, was used or was made up. Like a password, this alone never grants access. */
+export async function redeemResetToken(token: string): Promise<PasswordSession | null> {
+  if (!/^[0-9a-f]{40,128}$/.test(token)) return null;
+  const r = await authCall("verify", "POST", { body: { type: "recovery", token_hash: token } });
+  if (r.ok && r.body.access_token && r.body.user?.id) return { accessToken: r.body.access_token, userId: r.body.user.id, email: r.body.user.email ?? "" };
+  if (r.status >= 400 && r.status < 500) return null;
+  throw new StaffServiceError(`Reset link check responded ${r.status}`);
+}
+
+/** Change the password. Supabase itself refuses unless this session has passed the authenticator check. It also ends the person's other Supabase sessions. */
+export async function setPassword(accessToken: string, password: string): Promise<"changed" | "same" | "weak"> {
+  const r = await authCall("user", "PUT", { token: accessToken, body: { password } });
+  if (r.ok) return "changed";
+  if (r.body.error_code === "same_password") return "same";
+  if (r.body.error_code === "weak_password") return "weak";
+  throw new StaffServiceError(`Changing a password responded ${r.status} ${r.body.error_code ?? ""}`);
+}
+
+/** Sign someone out of the admin on every device. */
+export async function endAllSessions(userId: string) {
+  const svc = service();
+  const r = await send(`${svc.url}/rest/v1/staff_sessions?user_id=eq.${encodeURIComponent(userId)}`, { method: "DELETE", headers: svc.headers });
+  if (!r.ok) throw new StaffServiceError(`Signing out everywhere responded ${r.status}`);
 }
 
 /** End the short-lived Supabase session used while signing in; our own session takes over. */

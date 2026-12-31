@@ -158,7 +158,7 @@ describe("roles", () => {
 
 describe("every page and export is covered by these tests", () => {
   it("knows about each one", () => {
-    const open = ["login/page.tsx", "invite/page.tsx"];
+    const open = ["login/page.tsx", "invite/page.tsx", "reset-password/page.tsx"];
     expect(entries.filter((f) => ![...open, ...accountsEntries, ...ownerEntries, ...insightEntries].includes(f))).toEqual([]);
     expect(accountsEntries.length).toBe(36);
     expect(writeEntries.length).toBe(12);
@@ -166,7 +166,7 @@ describe("every page and export is covered by these tests", () => {
     expect(insightEntries.length).toBe(5);
   });
   it("checks access inside every admin action", () => {
-    const OPEN = ["login", "logout", "staffSignIn", "staffCode", "inspectInvite", "invitePassword", "inviteCode"];
+    const OPEN = ["login", "logout", "staffSignIn", "staffCode", "inspectInvite", "invitePassword", "inviteCode", "forgotPassword", "resetPassword"];
     for (const f of filesUnder(ADMIN_DIR).filter((f) => /\.tsx?$/.test(f))) {
       const src = readFileSync(f, "utf8");
       if (!/^\s*["']use server["']/m.test(src)) continue;

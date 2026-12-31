@@ -56,6 +56,10 @@ export function describeActivity(a: Pick<ActivityRow, "action" | "target" | "det
       return `Failed sign-in for ${a.target} (wrong ${d.step === "code" ? "authenticator code" : "password"})`;
     case "session.old_password":
       return "Signed in with the old shared password";
+    case "password.requested":
+      return `Asked for a password reset link for ${a.target}`;
+    case "password.reset":
+      return "Set a new password with a reset link";
     case "staff.invited":
       return `Invited ${d.name} (${a.target}) as ${d.role}${via}`;
     case "staff.invite_cancelled":
