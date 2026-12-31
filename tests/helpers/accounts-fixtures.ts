@@ -97,3 +97,31 @@ export async function makeCredit(actor: string, invoice: string, parts?: number[
   must(await issue(actor, id));
   return id;
 }
+
+// ── Expenses and recurring invoices ────────────────────────────────────────
+
+export const VENDOR = { name: "Example Hosting", contact_name: null, email: null, phone: null, address: null, city: null, state_code: "27", postal_code: null, country: "IN", gstin: null, notes: null };
+export async function makeVendor(actor: string, over: Record<string, unknown> = {}) {
+  return must(await rpc("acc_save_vendor", { p_actor: actor, p_id: null, p_version: null, p_data: { ...VENDOR, name: `Vendor ${randomUUID().slice(0, 8)}`, ...over } })).body as string;
+}
+/** A bill of ₹1,000 + 18% GST = ₹1,180 unless told otherwise. */
+export const billData = (over: Record<string, unknown> = {}) => ({
+  vendor_id: null, category: "software", bill_number: null, bill_date: today(), due_date: today(), description: "Made-up hosting", currency: "INR", amount: 100000, cgst: 9000, sgst: 9000, igst: 0, total: 118000, total_inr: 118000,
+  claim: false, reverse_charge: false, notes: null, ...over,
+});
+export const saveBill = (actor: string, data: object, id: string = randomUUID(), version: number | null = null, paid: object | null = null) => rpc("acc_save_bill", { p_actor: actor, p_id: id, p_version: version, p_data: data, p_paid: paid });
+export async function makeBill(actor: string, over: Record<string, unknown> = {}, paid: object | null = null) {
+  const id = randomUUID();
+  must(await saveBill(actor, billData(over), id, null, paid));
+  return id;
+}
+export const billPayment = (amount: number, over: Record<string, unknown> = {}) => ({ id: randomUUID(), paid_on: today(), method: "bank_transfer", reference: null, amount, bank_inr: amount, notes: null, ...over });
+export const payBill = (actor: string, bill: string, amount: number, over: Record<string, unknown> = {}) => rpc("acc_pay_bill", { p_actor: actor, p_bill: bill, p_data: billPayment(amount, over) });
+export const getBillRow = async (id: string) => (await rest(`acc_bill_rows?id=eq.${id}&select=*`)).body[0];
+
+export async function recurringData(client: string, over: Record<string, unknown> = {}) {
+  const { kind, source_id, ...d } = draftData(client);
+  void kind, source_id;
+  return { ...d, every: "month", start_on: today(), end_on: null, ...over };
+}
+export const saveRecurring = (actor: string, data: object, id: string | null = null, version: number | null = null) => rpc("acc_save_recurring", { p_actor: actor, p_id: id, p_version: version, p_data: data });

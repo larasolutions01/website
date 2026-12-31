@@ -22,7 +22,7 @@ const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
 export const isEmail = (s: string) => s.length <= 254 && EMAIL.test(s);
 
 /** Collects tidied values and any errors, field by field. */
-function reader(get: Get) {
+export function reader(get: Get) {
   const errors: Errors = {};
   const fail = (key: string, message: string) => void (errors[key] ??= message);
   const text = (key: string, max: number, { required, lines, print = true, name = key }: { required?: string; lines?: boolean; print?: boolean; name?: string } = {}) => {
@@ -59,8 +59,23 @@ function reader(get: Get) {
     if (!/^\d{1,3}$/.test(v) || Number(v) > 365) fail(key, "Enter a whole number of days, from 0 to 365.");
     return Number(v);
   };
+  /** A real date from 2020 on. `latest` is today, for things that have already happened. */
+  const date = (key: string, latest?: string) => {
+    const v = get(key).trim();
+    const real = /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+    if (!real) fail(key, "Choose the date.");
+    else if (latest && v > latest) fail(key, "This date is in the future.");
+    else if (v < "2020-01-01") fail(key, `Check the year: ${fmtDate(v)} is too long ago.`);
+    return v;
+  };
+  const amount = <T extends number | null>(key: string, empty: T, typed = get(key)) => {
+    if (!typed.trim()) return empty;
+    const n = parseMoney(typed);
+    if (n === null) fail(key, "Enter an amount, such as 12500.00.");
+    return n;
+  };
   const done = <T>(data: T): Read<T> => (Object.keys(errors).length ? { ok: false, errors } : { ok: true, data });
-  return { errors, fail, text, code, email, state, days, done };
+  return { errors, fail, text, code, email, state, days, date, amount, done };
 }
 
 const SAC = /^\d{4,8}$/;
@@ -74,7 +89,7 @@ function parseJsonList(s: string): Record<string, unknown>[] {
     return [];
   }
 }
-const str = (v: unknown) => (typeof v === "string" ? v : "");
+export const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export type SettingsInput = Omit<Settings, "version" | "logo_path">;
 export function readSettings(get: Get): Read<SettingsInput> {
@@ -324,17 +339,8 @@ export type OpenInvoice = { id: string; number: string | null; balance: number }
 
 function moneyReader(raw: RawPayment, currency: Currency, today: string) {
   const r = reader((k) => str(raw[k as keyof RawPayment]));
-  const amountOf = (key: string, typed: string, empty: number | null = 0) => {
-    if (!typed.trim()) return empty;
-    const n = parseMoney(typed);
-    if (n === null) r.fail(key, "Enter an amount, such as 12500.00.");
-    return n;
-  };
-  const paid_on = str(raw.paid_on).trim();
-  const real = /^\d{4}-\d{2}-\d{2}$/.test(paid_on) && !Number.isNaN(Date.parse(paid_on)) && new Date(`${paid_on}T00:00:00Z`).toISOString().startsWith(paid_on);
-  if (!real) r.fail("paid_on", "Choose the date.");
-  else if (paid_on > today) r.fail("paid_on", "This date is in the future.");
-  else if (paid_on < "2020-01-01") r.fail("paid_on", `Check the year: ${fmtDate(paid_on)} is too long ago.`);
+  const amountOf = (key: string, typed: string, empty: number | null = 0) => r.amount(key, empty, typed);
+  const paid_on = r.date("paid_on", today);
   if (!Object.hasOwn(METHODS, str(raw.method))) r.fail("method", "Choose how it was paid.");
   const amount = amountOf("amount", str(raw.amount), null);
   if (amount === null) r.fail("amount", "Enter the amount, such as 12500.00.");

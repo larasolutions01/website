@@ -5,18 +5,20 @@ import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { saveDocument } from "@/app/admin/accounts/actions";
+import { saveRecurring } from "@/app/admin/accounts/recurring/actions";
 import { blankLine } from "@/lib/accounts/drafts";
+import { EVERY, scheduleDates, type Every, type RawSchedule } from "@/lib/accounts/expenses";
 import { STATES, stateLabel, stateTaxName } from "@/lib/accounts/gst";
 import { readDocument, type RawDocument, type RawLine } from "@/lib/accounts/input";
 import { CURRENCIES, formatMoney } from "@/lib/accounts/money";
-import { KINDS, type Client, type Kind, type Settings } from "@/lib/accounts/types";
+import { fmtDate, KINDS, type Client, type Kind, type Settings } from "@/lib/accounts/types";
 import { Area, Choice, Input, Result, smallButton, useAccountsForm } from "./form";
 
 type ClientChoice = Pick<Client, "id" | "name" | "country" | "sez" | "state_code" | "currency" | "due_days">;
 const stateOptions = Object.keys(STATES).map((value) => ({ value, label: stateLabel(value) })).sort((a, b) => a.label.localeCompare(b.label, "en"));
 const currencyOptions = Object.entries(CURRENCIES).map(([value, c]) => ({ value, label: `${value} – ${c.name}` }));
 
-export function DocumentForm({ kind, id, version, clientId: startClient, start, clients, settings }: {
+export function DocumentForm({ kind, id, version, clientId: startClient, start, clients, settings, schedule }: {
   kind: Kind;
   id?: string;
   version?: number;
@@ -24,8 +26,10 @@ export function DocumentForm({ kind, id, version, clientId: startClient, start, 
   start: RawDocument;
   clients: ClientChoice[];
   settings: Pick<Settings, "gst_registered" | "state_code" | "services">;
+  /** Set for a recurring invoice: when to make each draft. */
+  schedule?: RawSchedule;
 }) {
-  const { state, pending, onSubmit, form } = useAccountsForm(saveDocument);
+  const { state, pending, onSubmit, form } = useAccountsForm(schedule ? saveRecurring : saveDocument);
   const [raw, setRaw] = useState(start);
   const [clientId, setClientId] = useState(startClient);
   // Lines keep their own keys, so removing one doesn't move what was typed in the others.
@@ -69,6 +73,7 @@ export function DocumentForm({ kind, id, version, clientId: startClient, start, 
       <input type="hidden" name="version" value={version ?? ""} />
       <input type="hidden" name="doc" value={JSON.stringify(raw)} />
 
+      {schedule && <ScheduleFields start={schedule} errors={errors} />}
       <section className="grid gap-4 rounded-2xl border border-line bg-white p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-4">
         <Choice id="client_id" label="Client" errors={errors} options={clients.map((c) => ({ value: c.id, label: c.name }))} placeholder="Choose a client" value={clientId} onChange={(e) => chooseClient(e.target.value)} className="sm:col-span-2" />
         <Input id="due_days" label={KINDS[kind].days} errors={errors} inputMode="numeric" value={raw.due_days} onChange={(e) => set({ due_days: e.target.value })} />
@@ -152,9 +157,9 @@ export function DocumentForm({ kind, id, version, clientId: startClient, start, 
             <p className="text-sm text-muted">Totals appear once the client and lines are filled in.</p>
           )}
           <Button type="submit" disabled={pending} className="mt-5 w-full">
-            {pending ? "Saving…" : "Save draft"}
+            {pending ? "Saving…" : schedule ? "Save recurring invoice" : "Save draft"}
           </Button>
-          <p className="mt-2 text-xs text-muted">Saving doesn&apos;t issue or send anything. You&apos;ll see it before it gets a number.</p>
+          <p className="mt-2 text-xs text-muted">{schedule ? "Each one is made as a draft. A person checks, issues and sends it." : "Saving doesn't issue or send anything. You'll see it before it gets a number."}</p>
           <Result state={state} />
         </section>
       </div>
@@ -164,6 +169,22 @@ export function DocumentForm({ kind, id, version, clientId: startClient, start, 
         </p>
       )}
     </form>
+  );
+}
+
+function ScheduleFields({ start, errors }: { start: RawSchedule; errors?: Record<string, string> }) {
+  const [raw, setRaw] = useState(start);
+  const set = (patch: Partial<RawSchedule>) => setRaw((r) => ({ ...r, ...patch }));
+  const dates = /^\d{4}-\d\d-\d\d$/.test(raw.start_on) && Object.hasOwn(EVERY, raw.every) ? scheduleDates({ every: raw.every as Every, start_on: raw.start_on, end_on: raw.end_on || null }, 4) : [];
+  return (
+    <section aria-label="When" className="mb-6 rounded-2xl border border-line bg-white p-5 sm:p-6">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Choice id="every" label="How often" errors={errors} options={Object.entries(EVERY).map(([value, label]) => ({ value, label }))} placeholder="Choose" value={raw.every} onChange={(e) => set({ every: e.target.value })} />
+        <Input id="start_on" label="First one on" type="date" errors={errors} value={raw.start_on} onChange={(e) => set({ start_on: e.target.value })} />
+        <Input id="end_on" label="Last one by" type="date" hint="Leave empty to keep going" optional errors={errors} min={raw.start_on} value={raw.end_on} onChange={(e) => set({ end_on: e.target.value })} />
+      </div>
+      {dates.length > 0 && <p className="mt-4 text-sm text-muted">Drafts on {dates.slice(0, 3).map(fmtDate).join(", ")}{dates.length > 3 ? ", and so on." : "."}</p>}
+    </section>
   );
 }
 

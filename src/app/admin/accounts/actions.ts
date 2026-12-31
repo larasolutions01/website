@@ -14,60 +14,9 @@ import { requireStaff } from "@/lib/server/staff/access";
 import { confirmPassword } from "@/lib/server/staff/sign-in";
 import { staffRpc, StaffRuleError } from "@/lib/server/staff/supabase";
 import { emailFrom, sendMail } from "@/lib/server/accounts/email";
+import { CHECK, draftFields, GARBLED, getter, isId, parsed, RULES, run, text, version, type FormState } from "@/lib/server/accounts/form";
 import { isPdf, isPng, readFile, removeFile, sha256Hex, uploadFile } from "@/lib/server/accounts/files";
 import { clientCredit, creditNotes, getClient, getConversion, getDocument, getPayment, getSavedStatement, getSettings, getStatement, openInvoices } from "@/lib/server/accounts/store";
-
-export interface FormState {
-  error?: string;
-  /** Problems by field name. */
-  errors?: Errors;
-  done?: string;
-}
-
-/** Plain words for the rules raised in 0005_accounts.sql and 0006_payments.sql. */
-const RULES: Record<string, string> = {
-  NOT_ALLOWED: "Your login can't change this.",
-  LOCKED: "This has been issued, so it can't be changed or deleted. You can cancel it instead.",
-  CHANGED: "Someone changed this while you had it open. Reload the page and try again.",
-  SETTINGS_INCOMPLETE: "Fill in your company details in Settings first.",
-  LUT_MISSING: "Add your LUT number in Settings first.",
-  SOURCE_NOT_ISSUED: "Only an issued quote or proforma can be turned into an invoice.",
-  NOT_ISSUED: "This isn't an issued document.",
-  REASON_NEEDED: "Give a reason of at least 3 letters.",
-  PDF_MISSING: "The PDF isn't saved yet. Open the document, wait for the PDF, then send it.",
-  ALREADY_SENT: "This email was already sent.",
-  INVOICE_NOT_ISSUED: "That invoice isn't issued any more, so it can't be credited.",
-  CREDIT_TOO_MUCH: "This is more than is left to credit on the invoice. Edit the amounts and try again.",
-  HAS_PAYMENTS: "This invoice has payments or a credit note, so it can't be cancelled. Use a credit note, or reverse the payments first.",
-  REFUNDED: "Some of this money was refunded to the client. Reverse the refund first.",
-  TOO_MUCH: "That's more than is due on the invoice. Reload the page to see what's left.",
-  NO_CREDIT: "The client doesn't have that much unused credit.",
-  NOT_THEIR_INVOICE: "One of these invoices can't take this payment. Reload the page and try again.",
-  ALREADY_REVERSED: "This was already reversed.",
-  FUTURE_DATE: "The date is in the future.",
-};
-const CHECK = "Please check the marked fields.";
-const text = (f: FormData, k: string) => {
-  const v = f.get(k);
-  return typeof v === "string" ? v : "";
-};
-const getter = (f: FormData) => (k: string) => text(f, k);
-const isId = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
-const version = (f: FormData) => (/^\d+$/.test(text(f, "version")) ? Number(text(f, "version")) : null);
-
-/** Run a change, then turn a broken rule or outage into a message. */
-async function run(work: () => Promise<FormState>): Promise<FormState> {
-  let state: FormState;
-  try {
-    state = await work();
-  } catch (e) {
-    if (e instanceof StaffRuleError) return { error: RULES[e.code] ?? "That change isn't allowed." };
-    console.error("[accounts] change failed", (e as Error).message);
-    return { error: "That didn't save. Please try again in a moment." };
-  }
-  revalidatePath("/admin/accounts", "layout");
-  return state;
-}
 
 // ── Settings and bank details ──────────────────────────────────────────────
 
@@ -154,22 +103,6 @@ export async function archiveClient(_prev: FormState, f: FormData): Promise<Form
 
 // ── Quotes, proformas and invoices ─────────────────────────────────────────
 
-/** Read a form kept as JSON in one field. */
-function parsed<T extends object>(f: FormData, k: string): T | null {
-  try {
-    const v: unknown = JSON.parse(text(f, k));
-    return v && typeof v === "object" ? (v as T) : null;
-  } catch {
-    return null;
-  }
-}
-const GARBLED = "That didn't arrive properly. Please try again.";
-
-/** Only what acc_save_draft stores. */
-const draftFields = (d: DocFigures & Pick<Doc, "due_days" | "reference" | "notes" | "terms"> & { reason?: string | null }) => ({
-  currency: d.currency, fx_micro: d.fx_micro, place_of_supply: d.place_of_supply, pay_igst: d.pay_igst, tax_mode: d.tax_mode, lines: d.lines, gross: d.gross, discount: d.discount, taxable: d.taxable,
-  cgst: d.cgst, sgst: d.sgst, igst: d.igst, total: d.total, total_inr: d.total_inr, due_days: d.due_days, reference: d.reference, notes: d.notes, terms: d.terms, reason: d.reason ?? null,
-});
 type Saved = { id: string; version: number };
 
 export async function saveDocument(_prev: FormState, f: FormData): Promise<FormState> {

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Mail, Pencil } from "lucide-react";
+import { Mail, Pencil, Repeat } from "lucide-react";
 import { Card, Note } from "@/components/admin/ui";
 import { fmtIst } from "@/components/admin/format";
 import { CancelForm, ConvertForm, DeleteDraftForm, IssueForm, PdfPanel } from "@/components/accounts/DocumentActions";
@@ -103,6 +103,11 @@ export default async function DocumentPage({ params }: { params: Promise<{ kind:
                   Made from <Link href={docHref(source)} className="text-accent hover:underline">{source.number}</Link>.
                 </p>
               )}
+              {doc.recurring_id && (
+                <p className="text-sm text-body">
+                  Made by a <Link href={`/admin/accounts/recurring/${doc.recurring_id}`} className="text-accent hover:underline">recurring invoice</Link>.
+                </p>
+              )}
               <PdfPanel key={doc.status} doc={shown} saved={saved} canWrite={write} />
               {draft && write && (
                 <div className="flex flex-wrap items-start gap-2">
@@ -111,6 +116,11 @@ export default async function DocumentPage({ params }: { params: Promise<{ kind:
                   </Link>
                   <DeleteDraftForm doc={{ id: doc.id, kind: doc.kind, version: doc.version }} />
                 </div>
+              )}
+              {doc.kind === "invoice" && doc.status !== "cancelled" && !doc.recurring_id && write && (
+                <Link href={`/admin/accounts/recurring/new?invoice=${doc.id}`} className={pill}>
+                  <Repeat aria-hidden className="size-4" /> Repeat this invoice
+                </Link>
               )}
               {doc.status === "issued" && write && saved && (
                 <Link href={docHref(doc, "/send")} className={pill}>

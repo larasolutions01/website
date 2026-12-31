@@ -39,8 +39,8 @@ const TONE: Record<State, string> = {
 };
 export const StatusPill = ({ status }: { status: State }) => <span className={cn("inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", TONE[status])}>{STATE_LABEL[status]}</span>;
 
-/** Documents, one per row. On a phone each row stacks, so nothing needs sideways scrolling. */
-export function DocList({ rows, empty, showKind = false }: { rows: DocRow[]; empty: ReactNode; showKind?: boolean }) {
+/** Documents, one per row. `repeats` are drafts made by the recurring timer. On a phone each row stacks, so nothing needs sideways scrolling. */
+export function DocList({ rows, empty, showKind = false, repeats }: { rows: DocRow[]; empty: ReactNode; showKind?: boolean; repeats?: Set<string> }) {
   if (!rows.length) return <p className="rounded-2xl border border-dashed border-line-strong bg-white p-8 text-center text-body">{empty}</p>;
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
@@ -54,7 +54,7 @@ export function DocList({ rows, empty, showKind = false }: { rows: DocRow[]; emp
             </span>
             <span className="text-sm text-muted sm:order-2">
               {showKind && `${KINDS[d.kind].one} · `}
-              {d.number ?? "No number yet"}
+              {d.number ?? (repeats?.has(d.id) ? "From a recurring invoice" : "No number yet")}
               <span className="block text-xs">{d.issue_date ? `${fmtDate(d.issue_date)} · ${d.kind === "credit_note" ? `against ${d.against_number}` : `${KINDS[d.kind].due.toLowerCase()} ${fmtDate(d.due_date)}`}` : d.against_number ? `Against ${d.against_number}` : "Draft"}</span>
             </span>
             <span className="text-right sm:order-4">

@@ -19,7 +19,7 @@ function makeDoc(over: Partial<Doc> = {}, mode: TaxMode = "intra", lines: LineIn
   const fx = over.fx_micro ?? 1_000_000;
   return {
     id: "11111111-1111-4111-8111-111111111111", kind: "invoice", status: "issued", number: "20261231-001", client_id: "c", issue_date: "2026-12-31", due_date: "2027-01-15", due_days: 15,
-    currency: "INR", fx_micro: fx, place_of_supply: "27", pay_igst: false, tax_mode: mode, ...c, total_inr: toInr(c.total, fx), reference: null, notes: null, terms: "Pay on time.", source_id: null, against_id: null, against_number: null, against_date: null, reason: null,
+    currency: "INR", fx_micro: fx, place_of_supply: "27", pay_igst: false, tax_mode: mode, ...c, total_inr: toInr(c.total, fx), reference: null, notes: null, terms: "Pay on time.", source_id: null, recurring_id: null, against_id: null, against_number: null, against_date: null, reason: null,
     client_snapshot: { name: "Example Bakery", contact_name: null, email: null, phone: null, address: "2 Sample Street", city: "Pune", state_code: "27", postal_code: "411001", country: "IN", gstin: "27AAPFU0939F1ZV", sez: false },
     company_snapshot: { legal_name: "Made Up Traders", trade_name: null, address: "1 Test Road", city: "Thane", state_code: "27", postal_code: "400001", email: null, phone: null, website: null, gst_registered: mode !== "none", gstin: mode === "none" ? null : "27AAPFU0939F1ZV", pan: null, lut_number: null, signatory: null, logo_path: null },
     bank_snapshot: { account_name: "Made Up Traders", bank_name: "Test Bank", account_number: "000011112222", ifsc: "TEST0000001", branch: null, swift: null, upi: null },

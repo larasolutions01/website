@@ -46,7 +46,18 @@ const payment = {
   created_at: "2026-12-31T00:00:00Z", created_by_name: "Test Person", reversed_at: null, reversed_by_name: null, reverse_reason: null,
 };
 const statement = { id: ID, client_id: ID, currency: "INR", from_date: "2026-04-01", to_date: "2026-12-31", closing: 100, path: "statements/x.pdf", created_at: "2026-12-31T00:00:00Z" };
+const vendor = { id: ID, name: "Made-up vendor", country: "IN", state_code: "27", gstin: null, archived: false, version: 1 };
+const bill = {
+  id: ID, status: "active", vendor_id: ID, vendor: "Made-up vendor", vendor_gstin: null, category: "software", bill_number: "B-1", bill_date: "2026-12-31", due_date: "2026-12-31", description: "Made-up", currency: "INR", amount: 100, cgst: 0, sgst: 0, igst: 0, total: 100, total_inr: 100,
+  claim: false, reverse_charge: false, notes: null, paid: 0, balance: 100, balance_inr: 100, state: "unpaid", receipt_path: "receipts/x.pdf", cancelled_at: null, cancel_reason: null, version: 1, created_at: "2026-12-31T00:00:00Z", created_by_name: "Test Person",
+};
+const billPaid = { ...payment, bill_id: ID, bill: { id: ID, description: "Made-up", currency: "INR", vendor: null } };
+const recurring = { ...doc, every: "month", start_on: "2026-12-31", end_on: null, next_on: "2027-01-31", made: 1, active: true, problem: null, client: { name: "Made-up client" }, created_by_name: "Test Person" };
 const ACCOUNTS: Record<string, unknown[]> = {
+  acc_vendors: [vendor],
+  acc_bill_rows: [bill],
+  acc_bill_payments: [billPaid],
+  acc_recurring: [recurring],
   acc_settings: [{ version: 1, services: [], invoice_prefix: "", gst_registered: false, logo_path: null }],
   acc_bank: [{ version: 1 }],
   acc_clients: [{ id: ID, name: "Made-up client", country: "IN", currency: "INR", sez: false, archived: false, version: 1 }],
@@ -58,7 +69,8 @@ const ACCOUNTS: Record<string, unknown[]> = {
 };
 /** Database functions that only read. They are called with GET, so opening a page still counts as no writes. */
 const READS: Record<string, unknown> = {
-  "rpc/acc_summary": { invoiced: 100, credited: 0, gst: 0, received: 100, refunded: 0, tds: 0, months: [{ month: "2026-12", in: 100, out: 0 }], outstanding: 100, outstanding_count: 1, overdue: 0, overdue_count: 0, client_credit: 100, debtors: [{ client_id: ID, name: "Made-up client", amount: 100 }] },
+  "rpc/acc_summary": { invoiced: 100, credited: 0, gst: 0, received: 100, refunded: 0, tds: 0, months: [{ month: "2026-12", in: 100, out: 0 }], outstanding: 100, outstanding_count: 1, overdue: 0, overdue_count: 0, client_credit: 100, expenses: 100, bills_paid: 0, bills_due: 100, bills_due_count: 1, bills_overdue_count: 0, debtors: [{ client_id: ID, name: "Made-up client", amount: 100 }] },
+  "rpc/acc_timer_status": { scheduled: true, ran_at: "2026-12-31T00:00:00Z" },
   "rpc/acc_statement": { opening: 0, closing: 100, debit: 100, credit: 0, rows: [{ on: "2026-12-31", type: "invoice", id: ID, ref: "20261231-001", method: null, debit: 100, credit: 0, balance: 100 }] },
 };
 
@@ -79,7 +91,7 @@ beforeEach(() => {
       return Response.json(role ? [{ user_id: "11111111-1111-4111-8111-111111111111", email: "p@example.test", full_name: "Test Person", role }] : []);
     }
     if ((init.method ?? "GET") !== "GET") writes.push(`${init.method} ${url}`);
-    for (const [table, rows] of Object.entries({ ...ACCOUNTS, ...READS })) if (url.includes(`/rest/v1/${table}?`)) return Response.json(rows);
+    for (const [table, rows] of Object.entries({ ...ACCOUNTS, ...READS })) if (url.includes(`/rest/v1/${table}?`)) return Response.json(/[?&]offset=[1-9]/.test(url) ? [] : rows); // reports ask until there are no more
     if (url.includes("/storage/v1/object/sign/")) return Response.json({ signedURL: "/object/sign/accounts/x.pdf?token=t" });
     return Response.json(url.includes("/auth/v1/admin/users") ? { users: [] } : []);
   });
@@ -115,7 +127,7 @@ const filesUnder = (dir: string): string[] =>
 const rel = (f: string) => path.relative(ADMIN_DIR, f).replaceAll("\\", "/");
 const entries = filesUnder(ADMIN_DIR).filter((f) => /[\\/](page\.tsx|route\.ts)$/.test(f)).map(rel);
 
-const pageProps = { searchParams: Promise.resolve({ client: ID }), params: Promise.resolve({ kind: "invoices", id: ID }) };
+const pageProps = { searchParams: Promise.resolve({ client: ID }), params: Promise.resolve({ kind: "invoices", id: ID, name: "gst" }) };
 async function openEntry(file: string) {
   // Files and the send page need an issued document with a saved PDF.
   if (/\/(pdf|send)\//.test(file)) Object.assign(doc, { status: "issued", state: "issued", number: "20261231-001", pdf_path: "documents/x.pdf" });
@@ -148,8 +160,8 @@ describe("every page and export is covered by these tests", () => {
   it("knows about each one", () => {
     const open = ["login/page.tsx", "invite/page.tsx"];
     expect(entries.filter((f) => ![...open, ...accountsEntries, ...ownerEntries, ...insightEntries].includes(f))).toEqual([]);
-    expect(accountsEntries.length).toBe(20);
-    expect(writeEntries.length).toBe(7);
+    expect(accountsEntries.length).toBe(36);
+    expect(writeEntries.length).toBe(12);
     expect(ownerEntries.length).toBe(2);
     expect(insightEntries.length).toBe(5);
   });
@@ -228,6 +240,25 @@ describe.each(ownerEntries)("owners only: %s", (file) => {
   it("opens for an owner", async () => {
     signInAs("owner");
     expect(await openEntry(file)).toBe("ok");
+  });
+});
+
+describe("sending a receipt", () => {
+  const send = async () => {
+    const { POST } = await import("@/app/admin/accounts/expenses/[id]/receipt/route");
+    return open(() => POST(new Request("http://localhost/x", { method: "POST", body: "%PDF-1.4" }), { params: Promise.resolve({ id: ID }) }));
+  };
+  it("is only for Owner and Accounts", async () => {
+    expect(await send()).toBe("401");
+    await useOldPassword();
+    expect(await send()).toBe("401");
+    for (const role of ["admin", "viewer"] as const) {
+      signInAs(role);
+      expect(await send()).toBe("403");
+    }
+    expect(writes).toEqual([]);
+    signInAs("accounts");
+    expect(await send()).toBe("ok");
   });
 });
 

@@ -6,6 +6,7 @@
 import { serviceSelect } from "@/lib/server/supabase-admin";
 import type { CreditLine } from "@/lib/accounts/gst";
 import type { Currency } from "@/lib/accounts/money";
+import type { Bill, BillPayment, Category, Recurring, Vendor } from "@/lib/accounts/expenses";
 import type { Period } from "@/lib/accounts/periods";
 import type { Bank, Client, Doc, Kind, Method, Settings, State, Statement } from "@/lib/accounts/types";
 
@@ -39,6 +40,16 @@ const paged = (page: number) => ({ limit: String(PAGE_SIZE + 1), offset: String(
 const split = <T>(rows: T[]) => ({ rows: rows.slice(0, PAGE_SIZE), more: rows.length > PAGE_SIZE });
 type Dates = Pick<Period, "from" | "to">;
 const between = (column: string, p: Dates) => `(${column}.gte.${p.from},${column}.lte.${p.to})`;
+
+/** Every matching row, however many. Supabase gives at most 1,000 at a time, so this asks until there are none left. `order` must end in id. */
+export async function allRows<T>(table: string, query: Record<string, string>) {
+  const out: T[] = [];
+  for (;;) {
+    const rows = await serviceSelect<T>(table, { ...query, limit: "1000", offset: String(out.length) });
+    if (!rows.length) return out;
+    out.push(...rows);
+  }
+}
 
 // ── Clients ────────────────────────────────────────────────────────────────
 
@@ -200,6 +211,55 @@ export async function unusedCreditNotes() {
   });
 }
 
+// ── Vendors, expenses and bills ────────────────────────────────────────────
+
+export const getVendor = (id: string) => byId<Vendor>("acc_vendors", id);
+export async function listVendors({ q = "", archived = false, page = 1 } = {}) {
+  const match = clean(q);
+  return split(await serviceSelect<Vendor>("acc_vendors", { select: "*", archived: `is.${archived}`, order: "name.asc,id.asc", ...(match ? { name: `ilike.*${match}*` } : {}), ...paged(page) }));
+}
+export type VendorChoice = Pick<Vendor, "id" | "name" | "gstin">;
+export const vendorChoices = () => serviceSelect<VendorChoice>("acc_vendors", { select: "id,name,gstin", archived: "is.false", order: "name.asc", limit: "1000" });
+
+/** Cancelled bills only show under their own filter, so every other list adds up to the overview's figures. */
+export const BILL_FILTERS = {
+  unpaid: { balance: "gt.0" },
+  overdue: { state: "eq.overdue" },
+  paid: { state: "eq.paid" },
+  cancelled: { state: "eq.cancelled" },
+} as const satisfies Record<string, Record<string, string>>;
+export type BillFilter = keyof typeof BILL_FILTERS;
+
+export const getBill = (id: string) => byId<Bill>("acc_bill_rows", id);
+export async function listBills({ filter, category, vendor, period, q = "", page = 1 }: { filter?: BillFilter; category?: Category; vendor?: string; period?: Dates | null; q?: string; page?: number }) {
+  const match = clean(q);
+  const both = [period && between("bill_date", period).slice(1, -1), match && `or(description.ilike."*${match}*",vendor.ilike."*${match}*",bill_number.ilike."*${match}*")`].filter(Boolean).join(",");
+  const query: Record<string, string> = { select: "*", status: filter === "cancelled" ? "eq.cancelled" : "eq.active", order: "bill_date.desc,created_at.desc,id.desc", ...paged(page), ...(filter ? BILL_FILTERS[filter] : {}) };
+  if (category) query.category = `eq.${category}`;
+  if (vendor && isId(vendor)) query.vendor_id = `eq.${vendor}`;
+  if (both) query.and = `(${both})`;
+  return split(await serviceSelect<Bill>("acc_bill_rows", query));
+}
+/** Payments made on one bill, reversed ones included. */
+export const billPayments = (bill: string) => serviceSelect<BillPayment>("acc_bill_payments", { select: "*", bill_id: `eq.${bill}`, order: "paid_on.asc,created_at.asc", limit: "500" });
+
+export type PaidBill = BillPayment & { bill: Pick<Bill, "id" | "description" | "currency"> & { vendor: { name: string } | null } };
+/** Bills paid in a period: with refunds, the list behind "money out". */
+export const listPaidBills = async (p: Dates, page = 1) =>
+  split(await serviceSelect<PaidBill>("acc_bill_payments", { select: "*,bill:acc_bills(id,description,currency,vendor:acc_vendors(name))", status: "eq.active", and: between("paid_on", p), order: "paid_on.desc,created_at.desc,id.desc", ...paged(page) }));
+
+// ── Recurring invoices ─────────────────────────────────────────────────────
+
+export type RecurringRow = Recurring & { client: { name: string } };
+export const listRecurring = () => serviceSelect<RecurringRow>("acc_recurring", { select: "*,client:acc_clients(name)", order: "active.desc,next_on.asc.nullslast,id.asc", limit: "500" });
+export const getRecurring = (id: string) => byId<RecurringRow>("acc_recurring", id, "*,client:acc_clients(name)");
+/** Invoices made from one recurring invoice, newest first. */
+export const madeFrom = (id: string) => serviceSelect<Pick<Doc, "id" | "kind" | "number" | "status" | "total" | "currency"> & { recurring_on: string }>("acc_documents", { select: "id,kind,number,status,total,currency,recurring_on", recurring_id: `eq.${id}`, order: "recurring_on.desc", limit: "100" });
+/** Drafts the timer made that still need a person, newest first. */
+export const recurringDrafts = async () => new Set((await serviceSelect<{ id: string }>("acc_documents", { select: "id", status: "eq.draft", recurring_id: "not.is.null", order: "created_at.desc", limit: "500" })).map((d) => d.id));
+/** Is the database's timer on, and when did it last run? */
+export const getTimer = () => ask<{ scheduled: boolean; ran_at: string | null }>("acc_timer_status", {});
+
 // ── Dashboard and statements ───────────────────────────────────────────────
 
 /** In rupees. The last group is always as of today, whatever the period. */
@@ -216,6 +276,12 @@ export interface Summary {
   overdue: number;
   overdue_count: number;
   client_credit: number;
+  /** Bills and expenses by bill date, and what was paid on bills by payment date. */
+  expenses: number;
+  bills_paid: number;
+  bills_due: number;
+  bills_due_count: number;
+  bills_overdue_count: number;
   debtors: { client_id: string; name: string; amount: number }[];
 }
 export const getSummary = (p: Dates) => ask<Summary>("acc_summary", { p_from: p.from, p_to: p.to });

@@ -11,7 +11,7 @@ export const blankDocument = (settings: Pick<Settings, "default_due_days" | "def
   currency: "INR", fx: "", place_of_supply: "", pay_igst: false, due_days: settings.default_due_days === null ? "" : String(settings.default_due_days ?? ""), reference: "", notes: "", terms: settings.default_terms ?? "", lines: [blankLine()],
 });
 
-export const toRaw = (d: Doc, clientState: string | null): RawDocument => ({
+export const toRaw = (d: Pick<Doc, "currency" | "fx_micro" | "place_of_supply" | "pay_igst" | "due_days" | "reference" | "notes" | "terms" | "lines">, clientState: string | null): RawDocument => ({
   currency: d.currency, fx: d.currency === "INR" ? "" : formatRate(d.fx_micro), place_of_supply: d.place_of_supply === clientState ? "" : (d.place_of_supply ?? ""), pay_igst: d.pay_igst, due_days: String(d.due_days),
   reference: d.reference ?? "", notes: d.notes ?? "", terms: d.terms ?? "",
   lines: d.lines.map((l) => ({

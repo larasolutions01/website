@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, type ComponentProps, type FormEvent } from "react";
 import { Field, FormStatusMessage, TextArea, TextInput } from "@/components/forms/fields";
-import type { FormState } from "@/app/admin/accounts/actions";
+import type { FormState } from "@/lib/server/accounts/form";
 import { cn } from "@/lib/utils";
 
 export const smallButton = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 py-1.5 text-sm font-semibold text-fg hover:border-accent disabled:opacity-60";

@@ -9,7 +9,7 @@ import { DocList, PageHead, PeriodPicker, pill } from "@/components/accounts/par
 import { formatMoney } from "@/lib/accounts/money";
 import { fyLabel, MONTH_NAMES, periodQuery, readPeriod } from "@/lib/accounts/periods";
 import { emailFrom } from "@/lib/server/accounts/email";
-import { getBank, getSettings, getSummary, listDocuments, listNotices } from "@/lib/server/accounts/store";
+import { getBank, getSettings, getSummary, listDocuments, listNotices, recurringDrafts } from "@/lib/server/accounts/store";
 import { requireStaff } from "@/lib/server/staff/access";
 import { can } from "@/lib/staff/roles";
 import { dismissNotice } from "./actions";
@@ -36,12 +36,13 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const period = readPeriod(await searchParams);
   const q = periodQuery(period);
   const write = can(me.role, "accounts:write");
-  const [settings, bank, sums, latest, drafts, notices] = await Promise.all([
+  const [settings, bank, sums, latest, drafts, repeats, notices] = await Promise.all([
     getSettings(),
     getBank(),
     getSummary(period),
     listDocuments({ limit: 8 }),
     listDocuments({ filter: "draft", limit: 5 }),
+    recurringDrafts(),
     can(me.role, "accounts:bank") ? listNotices(me.userId) : [],
   ]);
   const setup: { label: string; set: boolean; needed: boolean }[] = [
@@ -66,6 +67,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
             </ButtonLink>
             <Link href="/admin/accounts/payments/new" className={pill}>Record payment</Link>
             <Link href="/admin/accounts/quotes/new" className={pill}>New quote</Link>
+            <Link href="/admin/accounts/expenses/new" className={pill}>Add expense</Link>
             <Link href="/admin/accounts/clients/new" className={pill}>New client</Link>
           </>
         )}
@@ -103,11 +105,12 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       )}
 
       <section className="mb-8">
-        <h2 className="mb-3 font-display text-xl font-semibold text-fg">Owed to us today</h2>
+        <h2 className="mb-3 font-display text-xl font-semibold text-fg">Today</h2>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <ul className="grid grid-cols-2 content-start gap-3 sm:gap-4">
-            <Tile label="Outstanding" value={formatMoney(sums.outstanding)} sub={count(sums.outstanding_count, "invoice")} href="/admin/accounts/invoices?status=unpaid" />
-            <Tile label="Overdue" value={formatMoney(sums.overdue)} sub={count(sums.overdue_count, "invoice")} href="/admin/accounts/invoices?status=overdue" />
+            <Tile label="Owed to us" value={formatMoney(sums.outstanding)} sub={count(sums.outstanding_count, "invoice")} href="/admin/accounts/invoices?status=unpaid" />
+            <Tile label="Overdue to us" value={formatMoney(sums.overdue)} sub={count(sums.overdue_count, "invoice")} href="/admin/accounts/invoices?status=overdue" />
+            <Tile label="Bills to pay" value={formatMoney(sums.bills_due)} sub={sums.bills_overdue_count ? `${count(sums.bills_due_count, "bill")}, ${sums.bills_overdue_count} overdue` : count(sums.bills_due_count, "bill")} href="/admin/accounts/expenses?status=unpaid" />
             {sums.client_credit > 0 && <Tile label="Clients' unused credit" value={formatMoney(sums.client_credit)} sub="Paid or credited, not yet used" href="/admin/accounts/payments?status=credit" />}
           </ul>
           <Card title="Who owes the most">
@@ -142,9 +145,9 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
           <Tile label="Received" value={formatMoney(sums.received)} sub={sums.refunded ? `${formatMoney(sums.refunded)} refunded` : "Money in the bank"} href={`/admin/accounts/payments?status=received&${q}`} />
           <Tile label="TDS deducted" value={formatMoney(sums.tds)} sub="By clients" href={`/admin/accounts/payments?status=tds&${q}`} />
           <Tile label="GST on invoices" value={formatMoney(sums.gst)} sub="After credit notes" href={`/admin/accounts/sales?${q}`} />
-          <Tile label="Expenses" value="Not yet" sub="Coming in stage 4" />
+          <Tile label="Expenses" value={formatMoney(sums.expenses)} sub="With GST, by bill date" href={`/admin/accounts/expenses?${q}`} />
         </ul>
-        <Card title="Money in and out" subtitle={`Financial year ${fyLabel(period.fy)}, in rupees. Money out is refunds only until expenses are added.`} className="mt-4">
+        <Card title="Money in and out" subtitle={`Financial year ${fyLabel(period.fy)}, in rupees. Money out is bills paid and refunds.`} className="mt-4">
           <MoneyChart months={sums.months.map((m) => ({ in: m.in, out: m.out, label: MONTH_NAMES[Number(m.month.slice(5)) - 1]!.slice(0, 3), href: `/admin/accounts/payments?fy=${period.fy}&part=m${Number(m.month.slice(5))}` }))} />
         </Card>
       </section>
@@ -152,12 +155,13 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
       {drafts.rows.length > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 font-display text-xl font-semibold text-fg">Drafts to finish</h2>
-          <DocList rows={drafts.rows} empty="" showKind />
+          <DocList rows={drafts.rows} empty="" showKind repeats={repeats} />
+          {drafts.more && <Link href="/admin/accounts/invoices?status=draft" className={`${pill} mt-3`}>All draft invoices</Link>}
         </section>
       )}
       <section>
         <h2 className="mb-3 font-display text-xl font-semibold text-fg">Latest</h2>
-        <DocList rows={latest.rows} empty="Nothing yet. Your quotes and invoices will appear here." showKind />
+        <DocList rows={latest.rows} empty="Nothing yet. Your quotes and invoices will appear here." showKind repeats={repeats} />
       </section>
     </>
   );

@@ -59,7 +59,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       </nav>
       {period && sums && !q && (
         <p className="mb-4 text-sm text-body">
-          {period.label}: <strong className="tabular-nums text-fg">{formatMoney(sums.received)}</strong> received, <strong className="tabular-nums text-fg">{formatMoney(sums.tds)}</strong> TDS, <strong className="tabular-nums text-fg">{formatMoney(sums.refunded)}</strong> refunded. Reversed ones are not counted.
+          {period.label}: <strong className="tabular-nums text-fg">{formatMoney(sums.received)}</strong> received, <strong className="tabular-nums text-fg">{formatMoney(sums.tds)}</strong> TDS, <strong className="tabular-nums text-fg">{formatMoney(sums.refunded)}</strong> refunded. Reversed ones are not counted. <Link href={`/admin/accounts/expenses/paid?${periodQuery(period)}`} className="text-accent hover:underline">Bills paid: {formatMoney(sums.bills_paid)}</Link>.
         </p>
       )}
       {notes.length > 0 && (

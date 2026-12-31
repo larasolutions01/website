@@ -10,7 +10,7 @@ still opens Insights, Leads and Members until you retire it.
 | **Insights** (`/admin`) | Dashboard of measurable results for 7 / 30 / 90 days or all time: leads, conversions, sources, Google Ads, LARA AI usage, AI cost |
 | **Leads** (`/admin/leads`) | Every enquiry and sign-up, with filters, each lead's source, pipeline stage, and CSV export |
 | **Members** (`/admin/members`) | Every LARA AI member: name, email, phone, business, sign-up method, newsletter opt-in, last sign-in, tool use, first source and lead stage — searchable, filterable, CSV export |
-| **Accounts** (`/admin/accounts`) | Clients, quotes, proforma invoices, invoices, payments, credit notes, statements, PDFs and company settings (§8). Expenses and reports come in stage 4 |
+| **Accounts** (`/admin/accounts`) | Clients, quotes, proforma invoices, invoices, payments, credit notes, statements, expenses, recurring invoices, reports, PDFs and company settings (§8) |
 | **Staff** (`/admin/staff`) | Owners only: invite, change role, reset an authenticator, remove |
 | **Activity** (`/admin/activity`) | Owners only: who did what and when. Can't be edited |
 | Content | Opens the content manager (`/cms`) |
@@ -160,7 +160,7 @@ This keeps your quotes and invoices. It doesn't replace Tally or your CA, and do
 
 1. **Take a backup** in Supabase.
 2. **Run `supabase/migrations/0005_accounts.sql`** in the SQL Editor. It only adds new tables, functions and a private file bucket, and is safe to run twice.
-   Then run **`0006_payments.sql`**, which adds payments, credit notes and statements and keeps everything already there. If you ever run 0005 again, run 0006 again straight after it.
+   Then run **`0006_payments.sql`**, which adds payments, credit notes and statements and keeps everything already there. Then run **`0007_expenses.sql`**, which adds vendors, expenses, recurring invoices and the reports' figures. It also switches on Supabase's built-in timer (pg_cron), which makes the recurring drafts. If you ever run 0005 or 0006 again, run every later file again straight after, in order.
 3. **Then deploy the code.**
 4. **Fill in Accounts → Settings.** Nothing is filled in for you; anything empty shows "Not set". Legal name, address, state and GST registration (with GSTIN) are needed before anything can be issued.
 5. **Bank details** (owners only) and a **logo** with dark text. Without bank details, invoices simply leave that part out.
@@ -189,14 +189,41 @@ This keeps your quotes and invoices. It doesn't replace Tally or your CA, and do
 - **Credit notes** start from an issued invoice, for all or part of it, and use that invoice's GST. They get their own number (`CN-20261231-001`) when issued. If the invoice was already paid, the amount becomes the client's unused credit.
 - **Cancelling** isn't possible for an invoice with a payment or credit note. If the invoice is already in a GST return, make a credit note instead. The form warns when it's after 30 November following the invoice's financial year, the last date to reduce GST in a return.
 - **Statement of account** is on each client's page: opening balance, invoices, credit notes, payments, TDS, refunds and closing balance, one currency at a time. Save it as a PDF, or preview and send it.
-- **Overview:** "Owed to us today" always means today. The figures under it follow the period you choose, in rupees. Credit notes are taken off and cancelled invoices left out. Every figure opens its list. Money out is refunds only until expenses arrive in stage 4.
+- **Overview:** "Owed to us today" always means today. The figures under it follow the period you choose, in rupees. Credit notes are taken off and cancelled invoices left out. Every figure opens its list. Money out is bills paid and refunds.
+
+### Expenses and vendor bills
+
+- **Add expense** is for both: a bill still to be paid, or something already paid. A bill still to be paid needs a vendor.
+- **GST** is copied from the bill: CGST and SGST, or IGST. The site doesn't work it out.
+- **GST can be claimed** is a tick you make. It needs a vendor with a GSTIN and a bill number. The site doesn't decide what can be claimed: ask your CA.
+- **Reverse charge may apply** (such as software from abroad) only lists the bill for your CA. No tax is worked out.
+- **Paying** can be in parts. Bills in another currency need the rupees from your bank statement.
+- **Fixing a mistake:** a bill with a payment is locked. Reverse the payment with a reason, then edit or cancel the bill. Nothing is deleted.
+- **The same bill twice:** the same vendor and bill number in one financial year is refused.
+- **Receipts** are PDFs or photos, up to 5 MB. Photos are made smaller first, which also removes their location. Files are private, and links to them last one minute. Replacing a receipt keeps the old file in storage.
+- **TDS on payments to vendors** isn't included, as you decided.
+
+### Recurring invoices
+
+- Monthly, every 3 months or yearly, with a first date and an optional last date. Start one from scratch, or with **Repeat this invoice** on an invoice.
+- The database makes a **draft** just after midnight India time on each date. It checks again every six hours, so a missed run catches up. **Nothing is issued or sent until a person does it.** Drafts show on the overview.
+- A date like the 31st uses the last day of shorter months.
+- Editing changes the next drafts only. Pausing skips the dates missed while paused. It pauses by itself if the client is archived.
+- The Recurring page warns you if the timer stops. Running `0007_expenses.sql` again switches it back on.
+
+### Reports
+
+Overdue by age, Sales, Expenses, GST summary, and Profit and loss. Each has a **Download CSV** button with the same rows as the page and some extra columns. Owner, Accounts and Viewer can open them all.
+
+- **Dates:** reports use the dates on invoices and bills, not payment dates. Overdue by age is always as of today.
+- **GST summary** is for your CA and isn't a return. The difference is a plain subtraction of the GST you ticked as claimable.
+- **Profit and loss** leaves out GST you collect and GST you marked as claimable. Bank charges kept from clients' payments count as a cost. TDS deducted by clients doesn't.
 
 ### Not covered yet
 
 - 0% GST or exempt sales, which need a bill of supply. The system refuses to issue them.
-- Expenses, vendor bills, recurring invoices and reports with CSV export (stage 4).
-- Reverse charge, debit notes, receipt PDFs, and GST on advances.
-- Exchange gains and losses. Outstanding amounts in other currencies use the invoice's own rate.
+- Working out reverse charge tax, debit notes, TDS on vendor payments, receipt PDFs, and GST on advances.
+- Exchange gains and losses. Outstanding amounts in other currencies use the invoice's own rate, and expenses use the rupee value typed on the bill, even if the bank took a little more or less.
 - E-invoicing (IRN and QR code).
 - PDFs print English and European letters and ₹, but not Devanagari or emoji. The forms say so.
 
@@ -215,4 +242,8 @@ Ask your CA to look at one sample invoice before you send the first real one.
 | `src/lib/server/accounts/` | Reading data, private files, email |
 | `src/lib/accounts/periods.ts` | Financial years, quarters and months |
 | `supabase/migrations/0005_accounts.sql` | Tables, numbering, locking and roles |
-| `supabase/migrations/0006_payments.sql` | Payments, credit, balances, statements and the overview's figures |
+| `supabase/migrations/0006_payments.sql` | Payments, credit, balances and statements |
+| `src/lib/accounts/expenses.ts` | What the vendor, expense and recurring forms accept |
+| `src/lib/accounts/reports.ts` | The only place reports are worked out, for the page and the CSV |
+| `src/app/admin/accounts/expenses/actions.ts`, `recurring/actions.ts` | Changes to expenses, vendors and recurring invoices |
+| `supabase/migrations/0007_expenses.sql` | Vendors, bills, recurring drafts, the timer and the overview's figures |

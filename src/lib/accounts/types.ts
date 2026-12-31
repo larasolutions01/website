@@ -1,4 +1,4 @@
-/** Shapes shared by the Accounts pages, server and PDF. Column names match supabase/migrations/0005_accounts.sql and 0006_payments.sql. */
+/** Shapes shared by the Accounts pages, server and PDF. Column names match supabase/migrations/0005_accounts.sql, 0006_payments.sql and 0007_expenses.sql. */
 import type { Line, TaxMode, Totals } from "./gst";
 import type { Currency } from "./money";
 
@@ -98,6 +98,8 @@ export interface Doc extends DocFigures {
   notes: string | null;
   terms: string | null;
   source_id: string | null;
+  /** Set when the recurring timer made it. */
+  recurring_id: string | null;
   /** On a credit note: the invoice it reduces, and why. */
   against_id: string | null;
   against_number: string | null;

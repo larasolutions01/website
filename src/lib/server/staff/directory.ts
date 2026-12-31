@@ -110,6 +110,34 @@ export function describeActivity(a: Pick<ActivityRow, "action" | "target" | "det
       return `Emailed ${a.target} to ${d.to}`;
     case "document.email_failed":
       return `Tried to email ${a.target} to ${d.to}, but it failed`;
+    case "vendor.added":
+      return `Added vendor ${a.target}`;
+    case "vendor.changed":
+      return `Changed vendor ${a.target}: ${d.fields}`;
+    case "vendor.archived":
+      return `Archived vendor ${a.target}`;
+    case "vendor.restored":
+      return `Restored vendor ${a.target}`;
+    case "bill.added":
+      return `Added an expense of ${money}: ${a.target}`;
+    case "bill.changed":
+      return `Changed an expense, ${a.target}: ${d.fields}`;
+    case "bill.cancelled":
+      return `Cancelled an expense of ${money}, ${a.target}: ${d.reason}`;
+    case "bill.paid":
+      return `Recorded ${money} paid for ${a.target}`;
+    case "bill.payment_reversed":
+      return `Reversed a payment of ${money} for ${a.target}: ${d.reason}`;
+    case "bill.receipt":
+      return `${d.replaced ? "Replaced" : "Added"} the receipt for ${a.target}`;
+    case "recurring.added":
+      return `Set up a recurring invoice of ${money} for ${a.target}, every ${d.every}`;
+    case "recurring.changed":
+      return `Changed the recurring invoice for ${a.target}: ${d.fields}`;
+    case "recurring.paused":
+      return d.via === "timer" ? `The recurring invoice for ${a.target} paused by itself, because the client is archived` : `Paused the recurring invoice for ${a.target}`;
+    case "recurring.resumed":
+      return `Resumed the recurring invoice for ${a.target}`;
     default:
       return `${a.action}${a.target ? ` (${a.target})` : ""}`;
   }
