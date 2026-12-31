@@ -1,14 +1,16 @@
 /**
- * Signing in and accepting invites, in two steps: password, then authenticator
- * code. Nothing here touches cookies; src/app/admin/actions.ts does.
+ * Signing in, accepting invites and resetting a forgotten password. Each takes
+ * two proofs: the password (or the emailed link), then the authenticator code. Nothing here touches cookies; src/app/admin/actions.ts does.
  *
  * Between the steps the browser holds a short-lived "pending" token that proves
- * only the password. It opens nothing. A session exists only after the code.
+ * only the first of them. It opens nothing. A session exists only after the code.
  */
 import type { Role } from "@/lib/staff/roles";
 import { isRole } from "@/lib/staff/roles";
+import { site } from "@/content/site";
+import { sendMail } from "@/lib/server/accounts/email";
 import { serviceSelect } from "@/lib/server/supabase-admin";
-import { checkCode, checkEmailPassword, createLogin, dropAuthSession, enrolAuthenticator, hashToken, newToken, pendingUser, staffRpc, StaffRuleError, type PasswordSession } from "./supabase";
+import { checkCode, checkEmailPassword, createLogin, createResetToken, dropAuthSession, endAllSessions, enrolAuthenticator, hashToken, newToken, pendingUser, setPassword, staffRpc, StaffRuleError, StaffServiceError, redeemResetToken, type PasswordSession } from "./supabase";
 
 export const STAFF_SESSION_SECONDS = 8 * 60 * 60;
 export const PENDING_SECONDS = 10 * 60;
@@ -194,6 +196,73 @@ export async function finishInvite(token: string, pending: string, factorId: str
   const session = await startSession(checked.userId, client);
   await dropAuthSession(checked.accessToken);
   return { ok: true, session, role: row.role };
+}
+
+// ── Forgotten password ─────────────────────────────────────────────────────
+
+const BAD_RESET: Failed = { ok: false, error: "This link has expired or has already been used. Ask for a new one.", restart: true };
+
+/** Email a reset link, if this is a staff login. The answer is the same either way, so it gives nothing away. */
+export async function requestPasswordReset(emailInput: string, client: Client): Promise<{ ok: true } | Failed> {
+  const email = emailInput.trim().toLowerCase();
+  if (!email) return { ok: false, error: "Enter your email." };
+  if (!(await attempt(`ip:${client.ip}`, 30))) return TOO_MANY;
+  const [staff] = await serviceSelect<{ email: string; full_name: string }>("staff_members", { select: "email,full_name", email: `eq.${email}` });
+  if (!staff || !(await attempt(`forgot:${staff.email}`, 3))) return { ok: true };
+  const token = await createResetToken(staff.email);
+  const sent = await sendMail({
+    request: crypto.randomUUID(),
+    to: staff.email,
+    subject: "Reset your LARA Admin password",
+    // The secret is after the #, so it never reaches server logs or analytics.
+    body: [
+      `Hello ${staff.full_name},`,
+      "Someone asked to reset the password for your LARA Admin login. To choose a new one, open this link:",
+      `${site.url}/admin/reset-password#${token}`,
+      "You'll also need the 6-digit code from your authenticator app. The link works once and expires after about an hour.",
+      "If this wasn't you, ignore this email. Your password stays the same.",
+    ].join("\n\n"),
+  });
+  if (!sent.ok) throw new StaffServiceError(`Reset email: ${sent.error}`);
+  await staffRpc("staff_log", { p_actor: null, p_action: "password.requested", p_target: staff.email, p_ip: client.ip });
+  return { ok: true };
+}
+
+/**
+ * Choose a new password, with the emailed link and the authenticator code. The link
+ * is used up on the first try, so a failure hands back `pending` for the next one.
+ */
+export async function finishPasswordReset(token: string, pendingBefore: string, password: string, codeInput: string, client: Client): Promise<SignedIn | (Failed & { pending?: string })> {
+  const code = codeInput.replace(/\s/g, "");
+  if (password.length < MIN_PASSWORD) return { ok: false, error: `Use at least ${MIN_PASSWORD} characters.` };
+  if (!isCode(code)) return { ok: false, error: "Enter the 6-digit code from your authenticator app." };
+  if (!(await attempt(`ip:${client.ip}`, 30))) return TOO_MANY;
+
+  const opened = await redeemResetToken(token);
+  const pending = opened?.accessToken ?? pendingBefore;
+  const user = opened ?? (pending ? await pendingUser(pending) : null);
+  const staff = user && (await member(user.userId));
+  if (!staff) {
+    if (opened) await dropAuthSession(opened.accessToken);
+    return BAD_RESET;
+  }
+  if (!staff.factorId) return { ok: false, error: "Your authenticator was reset, so your password can't be changed here. Ask an owner for help." };
+  if (!(await attempt(`code:${user.userId}`, 5))) return { ...TOO_MANY, pending };
+  const checked = await checkCode(pending, staff.factorId, code);
+  if (!checked || checked.userId !== user.userId) {
+    await logFailure(staff.email, "code", client.ip);
+    return { ...WRONG_CODE, pending };
+  }
+
+  await endAllSessions(user.userId); // first, so a failure here can't leave an old session open beside a new password
+  const result = await setPassword(checked.accessToken, password);
+  if (result !== "changed")
+    return { ok: false, error: result === "same" ? "That's your current password. Choose a different one, or go back and sign in with it." : "That password is too easy to guess. Please choose another.", pending: checked.accessToken };
+  await staffRpc("staff_log", { p_actor: user.userId, p_action: "password.reset", p_ip: client.ip });
+  const session = await startSession(user.userId, client);
+  await clearAttempts(`code:${user.userId}`);
+  await dropAuthSession(checked.accessToken);
+  return { ok: true, session, role: staff.role };
 }
 
 /** Is this login staff? Used before an AI Lab account is deleted. */

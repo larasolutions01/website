@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ADMIN_COOKIE, createSessionToken } from "@/lib/server/admin-auth";
-import { finishInvite, finishSignIn, isStaffLogin, readInvite, startInvite, startSignIn } from "@/lib/server/staff/sign-in";
+import { finishInvite, finishPasswordReset, finishSignIn, isStaffLogin, readInvite, requestPasswordReset, startInvite, startSignIn } from "@/lib/server/staff/sign-in";
 import { analyticsAllowed } from "@/lib/analytics";
 import { auth, createUser, hasLocalSupabase, memberToken, newEmail, newToken, PUBLIC_KEY, rest, rpc, sha256, takeTurns, testEnv, totp } from "./helpers/local-supabase";
 import type { Role } from "@/lib/staff/roles";
@@ -131,6 +131,108 @@ describe.skipIf(!hasLocalSupabase)("signing in", { concurrent: true, timeout: 20
     const p = await join("viewer");
     expect(await isStaffLogin(p.id)).toBe(true);
     expect(await isStaffLogin(await createUser(newEmail()))).toBe(false);
+  });
+});
+
+describe.skipIf(!hasLocalSupabase)("a forgotten password", { concurrent: true, timeout: 20_000 }, () => {
+  const NEW = "another made-up long password";
+  const mails: { to: string[]; text: string }[] = [];
+  const realFetch = globalThis.fetch;
+  beforeAll(() => {
+    vi.stubEnv("RESEND_API_KEY", "made-up");
+    vi.stubEnv("EMAIL_FROM", "LARA <a@example.test>");
+    // Nothing is really emailed: this stands in for the email service only.
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+      if (!String(input).startsWith("https://api.resend.com/")) return realFetch(input, init);
+      mails.push(JSON.parse(String(init.body)));
+      return Response.json({ id: "made-up" });
+    });
+  });
+  afterAll(() => vi.unstubAllGlobals());
+  const mailsTo = (email: string) => mails.filter((m) => m.to.includes(email));
+  /** Ask for the email and return the secret part of its link. */
+  async function link(email: string) {
+    expect(await requestPasswordReset(email, client())).toEqual({ ok: true });
+    return /\/admin\/reset-password#(\S+)/.exec(mailsTo(email).at(-1)!.text)![1]!;
+  }
+
+  it("changes it with the emailed link and the authenticator code, and signs out everywhere", async () => {
+    const p = await join("accounts");
+    const done = await finishPasswordReset(await link(p.email), "", NEW, totp(p.secret), client());
+    expect(done).toMatchObject({ ok: true, role: "accounts" });
+    if (!done.ok) return;
+    expect((await rpc("staff_session_lookup", { p_token_hash: sha256(done.session) })).body[0].role).toBe("accounts");
+    expect((await rpc("staff_session_lookup", { p_token_hash: sha256(p.session) })).body).toEqual([]);
+    expect((await startSignIn(p.email, PASSWORD, client())).ok).toBe(false);
+    const again = await startSignIn(p.email, NEW, client());
+    if (!again.ok) throw new Error(again.error);
+    expect((await finishSignIn(again.pending, totp(p.secret), client())).ok).toBe(true); // the same authenticator still works
+    const log = await rest(`staff_activity?actor_id=eq.${p.id}&action=eq.password.reset&select=details`);
+    expect(log.body).toHaveLength(1);
+    expect(JSON.stringify(log.body)).not.toContain(NEW);
+  });
+
+  it("changes nothing without the right code, and lets the person try again", async () => {
+    const p = await join("viewer");
+    const token = await link(p.email);
+    const wrong = await finishPasswordReset(token, "", NEW, "000000", client());
+    expect(wrong).toMatchObject({ ok: false, error: expect.stringContaining("code") });
+    expect((await startSignIn(p.email, NEW, client())).ok).toBe(false);
+    if (wrong.ok || !wrong.pending) throw new Error("no way to try again");
+    // The proof of the email alone opens nothing.
+    expect((await rpc("staff_session_lookup", { p_token_hash: sha256(wrong.pending) })).body).toEqual([]);
+    expect(await finishPasswordReset(token, wrong.pending, NEW, totp(p.secret), client())).toMatchObject({ ok: true });
+  });
+
+  it("works once: a used or made-up link is refused", async () => {
+    const p = await join("viewer");
+    const token = await link(p.email);
+    expect((await finishPasswordReset(token, "", NEW, totp(p.secret), client())).ok).toBe(true);
+    for (const t of [token, "0".repeat(56), "", "../user"]) expect(await finishPasswordReset(t, "", PASSWORD, totp(p.secret), client()), t).toMatchObject({ ok: false, error: expect.stringContaining("link") });
+    expect((await startSignIn(p.email, NEW, client())).ok).toBe(true);
+  });
+
+  it("emails staff only, and gives the same answer to everyone", async () => {
+    const member = newEmail("ailab");
+    await createUser(member);
+    const gone = await join("accounts");
+    await rpc("staff_remove", { p_actor: owner, p_user: gone.id });
+    for (const email of [member, gone.email, newEmail("nobody")]) {
+      expect(await requestPasswordReset(email, client())).toEqual({ ok: true });
+      expect(mailsTo(email)).toEqual([]);
+    }
+  });
+
+  it("refuses a link that belongs to an AI Lab member, or to someone removed since", async () => {
+    const email = newEmail("ailab");
+    await createUser(email);
+    const made = await auth("admin/generate_link", { method: "POST", body: JSON.stringify({ type: "recovery", email }) });
+    expect(await finishPasswordReset(made.body.hashed_token, "", NEW, "123456", client())).toMatchObject({ ok: false, error: expect.stringContaining("link") });
+    const p = await join("accounts");
+    const token = await link(p.email);
+    await rpc("staff_remove", { p_actor: owner, p_user: p.id });
+    expect((await finishPasswordReset(token, "", NEW, totp(p.secret), client())).ok).toBe(false);
+  });
+
+  it("wants a long, different password, and keeps the link usable until it gets one", async () => {
+    const p = await join("viewer");
+    const token = await link(p.email);
+    expect(await finishPasswordReset(token, "", "short", totp(p.secret), client())).toMatchObject({ ok: false, error: expect.stringContaining("12") });
+    const same = await finishPasswordReset(token, "", PASSWORD, totp(p.secret), client());
+    expect(same).toMatchObject({ ok: false, error: expect.stringContaining("different") });
+    if (same.ok) return;
+    expect((await finishPasswordReset(token, same.pending!, NEW, totp(p.secret), client())).ok).toBe(true);
+  });
+
+  it("limits guesses at the code, and emails to one person", async () => {
+    const p = await join("viewer");
+    let r = await finishPasswordReset(await link(p.email), "", NEW, "000000", client());
+    for (let i = 0; i < 4 && !r.ok; i++) r = await finishPasswordReset("", r.pending ?? "", NEW, "000000", client());
+    if (r.ok) throw new Error("a wrong code worked");
+    expect(await finishPasswordReset("", r.pending ?? "", NEW, totp(p.secret), client())).toMatchObject({ ok: false, error: expect.stringContaining("Too many") });
+    const q = await join("viewer");
+    for (let i = 0; i < 5; i++) await requestPasswordReset(q.email, client());
+    expect(mailsTo(q.email)).toHaveLength(3);
   });
 });
 

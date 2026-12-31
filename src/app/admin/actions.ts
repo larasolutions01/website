@@ -7,12 +7,13 @@ import { ADMIN_COOKIE, SESSION_TTL_MS, adminConfigured, checkPassword, createSes
 import { createRateLimiter, clientIp } from "@/lib/rate-limit";
 import { LEAD_STATUSES, updateLeadStatus, type LeadStatus } from "@/lib/server/leads-store";
 import { requireAdmin, STAFF_COOKIE } from "@/lib/server/staff/access";
-import { endSession, finishInvite, finishSignIn, PENDING_SECONDS, readInvite, STAFF_SESSION_SECONDS, startInvite, startSignIn, type Client, type InviteInfo } from "@/lib/server/staff/sign-in";
+import { emailFrom } from "@/lib/server/accounts/email";
+import { endSession, finishInvite, finishPasswordReset, finishSignIn, PENDING_SECONDS, readInvite, requestPasswordReset, STAFF_SESSION_SECONDS, startInvite, startSignIn, type Client, type InviteInfo } from "@/lib/server/staff/sign-in";
 import { staffRpc } from "@/lib/server/staff/supabase";
 import { homeFor, type Role } from "@/lib/staff/roles";
 
 const loginLimiter = createRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
-/** Holds only proof of the password between the two sign-in steps. Opens nothing. */
+/** Holds only proof of the password (or of the emailed link) until the authenticator code. Opens nothing. */
 const PENDING_COOKIE = "lara_staff_pending";
 const UNAVAILABLE = "We couldn't reach the sign-in service just now. Please try again in a moment.";
 
@@ -67,6 +68,46 @@ export async function staffCode(_prev: SignInState, formData: FormData): Promise
     return { step: "code", error: failed("code check", e) };
   }
   if (!r.ok) return { step: r.restart ? "password" : "code", error: r.error };
+  return openStaffSession(r.session, r.role);
+}
+
+// ── Forgotten password ─────────────────────────────────────────────────────
+
+export interface ForgotState {
+  sentTo?: string;
+  error?: string;
+}
+
+export async function forgotPassword(_prev: ForgotState, formData: FormData): Promise<ForgotState> {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!emailFrom()) return { error: "This site can't send email yet. Ask an owner for help." };
+  try {
+    // Always at least two seconds, so the time taken doesn't show whether the email is a staff login.
+    const [r] = await Promise.all([requestPasswordReset(email, await client()), new Promise((done) => setTimeout(done, 2000))]);
+    return r.ok ? { sentTo: email } : { error: r.error };
+  } catch (e) {
+    console.error("[staff] reset request failed", (e as Error).message);
+    return { error: "We couldn't send the email just now. Please try again in a moment." };
+  }
+}
+
+export interface ResetState {
+  error?: string;
+  /** The link is no good: offer a new one. */
+  restart?: boolean;
+}
+
+export async function resetPassword(_prev: ResetState, formData: FormData): Promise<ResetState> {
+  const password = String(formData.get("password") ?? "");
+  if (password !== String(formData.get("repeat") ?? "")) return { error: "The two passwords don't match." };
+  let r;
+  try {
+    r = await finishPasswordReset(String(formData.get("token") ?? ""), (await cookies()).get(PENDING_COOKIE)?.value ?? "", password, String(formData.get("code") ?? ""), await client());
+    if (!r.ok && r.pending) await setCookie(PENDING_COOKIE, r.pending, PENDING_SECONDS);
+  } catch (e) {
+    return { error: failed("password reset", e) };
+  }
+  if (!r.ok) return { error: r.error, restart: r.restart };
   return openStaffSession(r.session, r.role);
 }
 

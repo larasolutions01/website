@@ -92,6 +92,7 @@ export function authErrorMessage(error: Pick<AuthError, "message"> & { code?: st
   if (code === "captcha_failed" || /captcha/i.test(msg)) return "Please complete the security check and try again.";
   if (code === "email_address_invalid" || /email address .* invalid/i.test(msg)) return "Please enter a valid email address.";
   if (code === "signup_disabled") return "New sign-ups are paused right now. Please try again later.";
+  if (code === "insufficient_aal") return "This login also uses an authenticator app, so its password can only be changed from the LARA Admin sign-in page.";
   if (code === "same_password") return "Please choose a password you haven't used before.";
   if (/provider is not enabled/i.test(msg)) return "Google sign-in isn't available yet. Please use email and password.";
   if (/fetch|network/i.test(msg)) return "Network error — please check your connection and try again.";

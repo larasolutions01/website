@@ -1,4 +1,4 @@
-/** Sends one previewed document email through Resend. Called only when a person presses Send. */
+/** Sends one email through Resend. Emails to clients go only when a person presses Send; the other use is a staff member's own password link. */
 type Env = Record<string, string | undefined>;
 
 /** The address emails come from, or null if email isn't set up. */
@@ -8,11 +8,11 @@ export interface Mail {
   /** The same id never sends twice, even if the request is repeated. */
   request: string;
   to: string;
-  cc: string | null;
-  replyTo: string | null;
+  cc?: string | null;
+  replyTo?: string | null;
   subject: string;
   body: string;
-  file: { name: string; bytes: Uint8Array };
+  file?: { name: string; bytes: Uint8Array };
 }
 export type Sent = { ok: true; id: string | null } | { ok: false; error: string };
 
@@ -26,7 +26,7 @@ export async function sendMail(m: Mail, env: Env = process.env): Promise<Sent> {
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY!.trim()}`, "Content-Type": "application/json", "Idempotency-Key": m.request },
       body: JSON.stringify({
         from, to: [m.to], ...(m.cc ? { cc: [m.cc] } : {}), ...(m.replyTo ? { reply_to: m.replyTo } : {}), subject: m.subject, text: m.body,
-        attachments: [{ filename: m.file.name, content: Buffer.from(m.file.bytes).toString("base64") }],
+        ...(m.file ? { attachments: [{ filename: m.file.name, content: Buffer.from(m.file.bytes).toString("base64") }] } : {}),
       }),
       signal: AbortSignal.timeout(15_000),
     });

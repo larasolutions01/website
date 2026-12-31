@@ -55,6 +55,19 @@ the dashboard.
 - There is always at least one owner; the database refuses to remove or demote the last one.
 - Someone with a staff login can't use "Delete my account" in the AI Lab until an owner removes them.
 
+### Someone forgot their password
+
+They press **Forgot your password?** on the sign-in page. A link is emailed to them, and it works once, for about an hour. They choose a new password and enter the 6-digit code from their authenticator app. That signs them out everywhere else, and the activity log records it.
+
+- It needs `RESEND_API_KEY` and `EMAIL_FROM` on the server, with your domain verified in Resend.
+- The email alone is never enough: without the authenticator code, nothing changes.
+- The AI Lab's own "Forgot password" can't change a staff password, because Supabase asks for the authenticator code first.
+- **If email isn't working**, someone with access to the Supabase project runs this in the SQL Editor, then deletes the query because it contains the password:
+  ```sql
+  update auth.users set encrypted_password = extensions.crypt('PUT-NEW-PASSWORD-HERE', extensions.gen_salt('bf', 10)), updated_at = now()
+  where email = 'you@example.com' returning email;
+  ```
+
 ### An owner lost their phone
 
 Another owner can press **Reset authenticator**. With no other owner, someone with access to the Supabase project runs this, and opens the link:
@@ -75,7 +88,7 @@ Once every owner has signed in with their own login, remove `ADMIN_PASSWORD` fro
 |---|---|
 | `src/lib/staff/roles.ts` | Roles and what each may do |
 | `src/lib/server/staff/access.ts` | The access checks every page, action and export calls |
-| `src/lib/server/staff/sign-in.ts` | Sign-in, invites, authenticator set-up, attempt limits |
+| `src/lib/server/staff/sign-in.ts` | Sign-in, invites, authenticator set-up, forgotten passwords, attempt limits |
 | `supabase/migrations/0004_staff.sql` | Tables, one-owner rule, read-only activity log |
 
 ## 2. What the dashboard shows
