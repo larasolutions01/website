@@ -1,7 +1,13 @@
-/** Reads for the Accounts pages (server-only; every page and action checks the role before calling these). */
+/**
+ * Reads for the Accounts pages (server-only; every page and action checks the role
+ * before calling these). Balances and statuses come from the database's own lists
+ * (acc_document_rows and friends), so every page shows the same figures.
+ */
 import { serviceSelect } from "@/lib/server/supabase-admin";
+import type { CreditLine } from "@/lib/accounts/gst";
 import type { Currency } from "@/lib/accounts/money";
-import { todayIst, type Bank, type Client, type Doc, type Kind, type Party, type Settings, type StoredStatus } from "@/lib/accounts/types";
+import type { Period } from "@/lib/accounts/periods";
+import type { Bank, Client, Doc, Kind, Method, Settings, State, Statement } from "@/lib/accounts/types";
 
 const isId = (v: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 
@@ -14,10 +20,14 @@ async function single<T>(table: string) {
   if (!row) throw new Error(`${table} has no row`);
   return row;
 }
+const byId = async <T>(table: string, id: string, select = "*") => (isId(id) ? one<T>(table, { select, id: `eq.${id}` }) : null);
+/** Call a database function that only reads. */
+const ask = async <T>(fn: string, args: Record<string, string>) => (await serviceSelect(`rpc/${fn}`, args)) as unknown as T;
+
 export const getSettings = () => single<Settings>("acc_settings");
 export const getBank = () => single<Bank & { version: number }>("acc_bank");
-export const getClient = async (id: string) => (isId(id) ? one<Client>("acc_clients", { select: "*", id: `eq.${id}` }) : null);
-export const getDocument = async (id: string) => (isId(id) ? one<Doc>("acc_documents", { select: "*", id: `eq.${id}` }) : null);
+export const getClient = (id: string) => byId<Client>("acc_clients", id);
+export const getDocument = (id: string) => byId<Doc>("acc_documents", id);
 
 /** The invoice made from this quote or proforma, if there is one. */
 export const getConversion = (sourceId: string) => one<{ id: string; kind: Kind; number: string | null }>("acc_documents", { select: "id,kind,number", source_id: `eq.${sourceId}`, status: "neq.cancelled" });
@@ -27,6 +37,10 @@ export const PAGE_SIZE = 50;
 const clean = (q: string) => q.replace(/[^\p{L}\p{N} @./&-]/gu, " ").trim().slice(0, 80);
 const paged = (page: number) => ({ limit: String(PAGE_SIZE + 1), offset: String((page - 1) * PAGE_SIZE) });
 const split = <T>(rows: T[]) => ({ rows: rows.slice(0, PAGE_SIZE), more: rows.length > PAGE_SIZE });
+type Dates = Pick<Period, "from" | "to">;
+const between = (column: string, p: Dates) => `(${column}.gte.${p.from},${column}.lte.${p.to})`;
+
+// ── Clients ────────────────────────────────────────────────────────────────
 
 export async function listClients({ q = "", archived = false, page = 1 } = {}) {
   const text = clean(q);
@@ -36,41 +50,190 @@ export async function listClients({ q = "", archived = false, page = 1 } = {}) {
 export const clientChoices = () =>
   serviceSelect<Pick<Client, "id" | "name" | "country" | "sez" | "state_code" | "currency" | "due_days">>("acc_clients", { select: "id,name,country,sez,state_code,currency,due_days", archived: "is.false", order: "name.asc", limit: "1000" });
 
+// ── Documents ──────────────────────────────────────────────────────────────
+
 export interface DocRow {
   id: string;
   kind: Kind;
-  status: StoredStatus;
+  state: State;
   number: string | null;
   issue_date: string | null;
   due_date: string | null;
   created_at: string;
-  currency: Currency;
-  total: number;
+  client_id: string;
   /** The name on the issued copy, or the client's name now for a draft. */
   name: string;
+  currency: Currency;
+  total: number;
+  total_inr: number;
+  gst_inr: number;
+  against_number: string | null;
+  /** What has settled an invoice so far, and what is still due. */
+  received: number;
+  tds: number;
+  credited: number;
+  balance: number;
 }
-type RawRow = Omit<DocRow, "name"> & { client_name: string | null; acc_clients: Pick<Party, "name"> | null };
-export const DOC_FILTERS = ["draft", "issued", "overdue", "cancelled"] as const;
-export type DocFilter = (typeof DOC_FILTERS)[number];
+const DOC_ROW = "id,kind,state,number,issue_date,due_date,created_at,client_id,name,currency,total,total_inr,gst_inr,against_number,received,tds,credited,balance";
+/** The filters on each list. */
+export const DOC_FILTERS = {
+  draft: { state: "eq.draft" },
+  issued: { state: "eq.issued" },
+  part_paid: { status: "eq.issued", balance: "gt.0", or: "(received.gt.0,tds.gt.0,credited.gt.0)" },
+  unpaid: { balance: "gt.0" },
+  overdue: { state: "eq.overdue" },
+  expired: { state: "eq.expired" },
+  paid: { state: "in.(paid,credited)" },
+  cancelled: { state: "eq.cancelled" },
+} as const satisfies Record<string, Record<string, string>>;
+export type DocFilter = keyof typeof DOC_FILTERS;
+export const FILTERS_FOR: Record<Kind, DocFilter[]> = {
+  invoice: ["draft", "unpaid", "part_paid", "overdue", "paid", "cancelled"],
+  quote: ["draft", "issued", "expired", "cancelled"],
+  proforma: ["draft", "issued", "expired", "cancelled"],
+  credit_note: ["draft", "issued", "cancelled"],
+};
+
+export const getDocRow = (id: string) => byId<DocRow>("acc_document_rows", id, DOC_ROW);
 
 export async function listDocuments({ kind, filter, client, q = "", page = 1, limit }: { kind?: Kind; filter?: DocFilter; client?: string; q?: string; page?: number; limit?: number }) {
-  const today = todayIst();
-  const query: Record<string, string> = { select: "id,kind,status,number,issue_date,due_date,created_at,currency,total,client_name:client_snapshot->>name,acc_clients(name)", order: "created_at.desc,id.desc", ...paged(page) };
+  const query: Record<string, string> = { select: DOC_ROW, order: "created_at.desc,id.desc", ...paged(page), ...(filter ? DOC_FILTERS[filter] : {}) };
   if (limit) query.limit = String(limit);
   if (kind) query.kind = `eq.${kind}`;
   if (client && isId(client)) query.client_id = `eq.${client}`;
-  if (filter) query.status = `eq.${filter === "overdue" ? "issued" : filter}`;
-  if (filter === "overdue") query.due_date = `lt.${today}`;
-  if (filter === "issued") query.due_date = `gte.${today}`;
   const text = clean(q);
-  if (text) {
-    // Matches the number, or any client whose name contains it.
-    const ids = (await serviceSelect<{ id: string }>("acc_clients", { select: "id", name: `ilike.*${text}*`, limit: "200" })).map((c) => c.id);
-    query.or = `(number.ilike."*${text}*"${ids.length ? `,client_id.in.(${ids.join(",")})` : ""})`;
-  }
-  const { rows, more } = split(await serviceSelect<RawRow>("acc_documents", query));
-  return { rows: rows.map(({ client_name, acc_clients, ...r }): DocRow => ({ ...r, name: client_name ?? acc_clients?.name ?? "" })), more };
+  if (text) query.and = `(or(number.ilike."*${text}*",name.ilike."*${text}*"))`;
+  return split(await serviceSelect<DocRow>("acc_document_rows", query));
 }
+/** Issued invoices and credit notes of a period: the list behind "Invoiced" and "GST". */
+export const listSales = async (p: Dates, page = 1) =>
+  split(await serviceSelect<DocRow>("acc_document_rows", { select: DOC_ROW, status: "eq.issued", kind: "in.(invoice,credit_note)", and: between("issue_date", p), order: "issue_date.desc,created_at.desc,id.desc", ...paged(page) }));
+
+/** A client's invoices that still have something to pay, oldest first. */
+export const openInvoices = async (client: string) => (isId(client) ? serviceSelect<DocRow>("acc_document_rows", { select: DOC_ROW, client_id: `eq.${client}`, balance: "gt.0", order: "issue_date.asc,created_at.asc", limit: "500" }) : []);
+
+/** Credit notes against an invoice, newest first, drafts included. */
+export const creditNotes = (invoice: string) =>
+  serviceSelect<Pick<Doc, "id" | "kind" | "number" | "status" | "total" | "currency"> & { lines: CreditLine[] }>("acc_documents", { select: "id,kind,number,status,total,currency,lines", against_id: `eq.${invoice}`, order: "created_at.desc", limit: "500" });
+
+// ── Payments ───────────────────────────────────────────────────────────────
+
+export interface PaymentRow {
+  id: string;
+  kind: "received" | "refund";
+  status: "active" | "reversed";
+  client_id: string;
+  name: string;
+  paid_on: string;
+  method: Method;
+  reference: string | null;
+  currency: Currency;
+  amount: number;
+  bank_inr: number;
+  charge_inr: number;
+  notes: string | null;
+  tds: number;
+  /** Not yet put on an invoice or refunded. */
+  unused: number;
+  invoices: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  reversed_at: string | null;
+  reversed_by_name: string | null;
+  reverse_reason: string | null;
+}
+export const getPayment = (id: string) => byId<PaymentRow>("acc_payment_rows", id);
+
+export const PAYMENT_FILTERS = {
+  received: { kind: "eq.received", status: "eq.active" },
+  tds: { tds: "gt.0", status: "eq.active" },
+  refund: { kind: "eq.refund", status: "eq.active" },
+  credit: { unused: "gt.0" },
+  reversed: { status: "eq.reversed" },
+} as const satisfies Record<string, Record<string, string>>;
+export type PaymentFilter = keyof typeof PAYMENT_FILTERS;
+
+export async function listPayments({ filter, period, q = "", page = 1 }: { filter?: PaymentFilter; period?: Dates | null; q?: string; page?: number }) {
+  const text = clean(q);
+  const both = [period && between("paid_on", period).slice(1, -1), text && `or(reference.ilike."*${text}*",name.ilike."*${text}*",invoices.ilike."*${text}*")`].filter(Boolean).join(",");
+  return split(await serviceSelect<PaymentRow>("acc_payment_rows", { select: "*", order: "paid_on.desc,created_at.desc,id.desc", ...paged(page), ...(filter ? PAYMENT_FILTERS[filter] : {}), ...(both ? { and: `(${both})` } : {}) }));
+}
+
+/** Where a part of a payment or credit note went. */
+export interface Part {
+  id: string;
+  amount: number;
+  tds: number;
+  applied: boolean;
+  created_at: string;
+  payment: { id: string; paid_on: string; method: Method; reference: string | null } | null;
+  credit: { id: string; kind: Kind; number: string; issue_date: string } | null;
+  invoice: { id: string; kind: Kind; number: string } | null;
+  refund: { id: string; paid_on: string } | null;
+}
+const PART = "id,amount,tds,applied,created_at,payment:acc_payments!from_payment(id,paid_on,method,reference),credit:acc_documents!from_credit(id,kind,number,issue_date),invoice:acc_documents!to_invoice(id,kind,number),refund:acc_payments!to_refund(id,paid_on)";
+const parts = (query: Record<string, string>) => serviceSelect<Part>("acc_allocations", { select: PART, undone_at: "is.null", order: "created_at.asc", limit: "500", ...query });
+export const partsOfInvoice = (id: string) => parts({ to_invoice: `eq.${id}` });
+export const partsOfCredit = (id: string) => parts({ from_credit: `eq.${id}` });
+/** For a reversed payment: the parts as they were when it was reversed. */
+export function partsOfPayment(p: Pick<PaymentRow, "id" | "kind" | "reversed_at">) {
+  const mine = { [p.kind === "refund" ? "to_refund" : "from_payment"]: `eq.${p.id}` };
+  return parts(p.reversed_at ? { ...mine, undone_at: `eq.${p.reversed_at}` } : mine);
+}
+
+/** A client's unused credit, by currency. */
+export async function clientCredit(client: string): Promise<Partial<Record<Currency, number>>> {
+  if (!isId(client)) return {};
+  const out: Partial<Record<Currency, number>> = {};
+  for (const r of await serviceSelect<{ currency: Currency; unused: number }>("acc_credits", { select: "currency,unused", client_id: `eq.${client}`, limit: "1000" })) out[r.currency] = (out[r.currency] ?? 0) + r.unused;
+  return out;
+}
+
+/** Credit notes with something unused: the other half of "clients' unused credit", next to payments. */
+export async function unusedCreditNotes() {
+  const left = await serviceSelect<{ credit_id: string; unused: number }>("acc_credits", { select: "credit_id,unused", credit_id: "not.is.null", order: "on_date.desc", limit: "100" });
+  if (!left.length) return [];
+  const rows = await serviceSelect<DocRow>("acc_document_rows", { select: DOC_ROW, id: `in.(${left.map((l) => l.credit_id).join(",")})` });
+  return left.flatMap((l) => {
+    const doc = rows.find((r) => r.id === l.credit_id);
+    return doc ? [{ doc, unused: l.unused }] : [];
+  });
+}
+
+// ── Dashboard and statements ───────────────────────────────────────────────
+
+/** In rupees. The last group is always as of today, whatever the period. */
+export interface Summary {
+  invoiced: number;
+  credited: number;
+  gst: number;
+  received: number;
+  refunded: number;
+  tds: number;
+  months: { month: string; in: number; out: number }[];
+  outstanding: number;
+  outstanding_count: number;
+  overdue: number;
+  overdue_count: number;
+  client_credit: number;
+  debtors: { client_id: string; name: string; amount: number }[];
+}
+export const getSummary = (p: Dates) => ask<Summary>("acc_summary", { p_from: p.from, p_to: p.to });
+export const getStatement = (client: string, currency: Currency, p: Dates) => ask<Statement>("acc_statement", { p_client: client, p_currency: currency, p_from: p.from, p_to: p.to });
+
+export interface SavedStatement {
+  id: string;
+  client_id: string;
+  currency: Currency;
+  from_date: string;
+  to_date: string;
+  closing: number;
+  path: string;
+  created_at: string;
+}
+export const getSavedStatement = (id: string) => byId<SavedStatement>("acc_statements", id);
+
+// ── Emails and notices ─────────────────────────────────────────────────────
 
 export interface EmailRow {
   id: string;
@@ -82,6 +245,9 @@ export interface EmailRow {
   sent_by_name: string | null;
   created_at: string;
 }
-export const listEmails = (documentId: string) => serviceSelect<EmailRow>("acc_emails", { select: "id,to_email,cc_email,subject,status,error,sent_by_name,created_at", document_id: `eq.${documentId}`, order: "created_at.desc", limit: "50" });
+const EMAIL = "id,to_email,cc_email,subject,status,error,sent_by_name,created_at";
+export const listEmails = (documentId: string) => serviceSelect<EmailRow>("acc_emails", { select: EMAIL, document_id: `eq.${documentId}`, order: "created_at.desc", limit: "50" });
+export const listStatementEmails = (client: string) =>
+  serviceSelect<EmailRow & { acc_statements: SavedStatement }>("acc_emails", { select: `${EMAIL},acc_statements!inner(*)`, "acc_statements.client_id": `eq.${client}`, order: "created_at.desc", limit: "20" });
 
 export const listNotices = (userId: string) => serviceSelect<{ id: number; message: string; created_at: string }>("acc_notices", { select: "id,message,created_at", for_user: `eq.${userId}`, read_at: "is.null", order: "id.desc", limit: "20" });

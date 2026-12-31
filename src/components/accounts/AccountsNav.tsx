@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   ["", "Overview"],
   ["/invoices", "Invoices"],
+  ["/payments", "Payments"],
+  ["/credit-notes", "Credit notes"],
   ["/quotes", "Quotes"],
   ["/proformas", "Proformas"],
   ["/clients", "Clients"],

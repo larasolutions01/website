@@ -7,7 +7,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as a from "@/app/admin/accounts/actions";
 import { GET as openPdf } from "@/app/admin/accounts/[kind]/[id]/pdf/route";
-import { SETTINGS, draftData, getDoc, makeClient, makeDraft, makeStaff, saveDraft, sessionFor, setSettings } from "./helpers/accounts-fixtures";
+import { GET as openStatement } from "@/app/admin/accounts/statements/[id]/pdf/route";
+import { SETTINGS, draftData, getDoc, getRow, makeClient, makeDraft, makeInvoice, makePayment, makeStaff, saveDraft, sessionFor, setSettings, today } from "./helpers/accounts-fixtures";
 import { hasLocalSupabase, rest, rpc, takeTurns, TEST_URL, testEnv } from "./helpers/local-supabase";
 import type { Role } from "@/lib/staff/roles";
 
@@ -182,11 +183,90 @@ describe.skipIf(!hasLocalSupabase)("accounts, end to end", { concurrent: true, t
     expect((await as("accounts", () => a.sendDocument({}, form({ id: docId, request: randomUUID(), to: "not an email", cc: "", subject: "s", body: "b" })))).errors?.to).toBeTruthy();
   });
 
+  const typed = (over: object = {}) => ({ paid_on: today(), method: "upi", reference: "UTR 9", notes: "", amount: "11,800", bank: "", charge: "", lines: [], ...over });
+  const newPayment = (c: string, over: object = {}, request: string = randomUUID()) => as("accounts", () => a.savePayment({}, form({ id: request, client_id: c, currency: "INR", payment: JSON.stringify(typed(over)) })));
+
+  it("records a payment with TDS from what was typed, once, then reverses it", async () => {
+    const c = await makeClient(id.accounts);
+    const inv = await makeInvoice(id.accounts, c);
+    const request = randomUUID();
+    const over = { amount: "10,800", lines: [{ invoice: inv, amount: "10,800.00", tds: "1000" }] };
+    const r = await newPayment(c, over, request);
+    expect(r.to).toBe(`/admin/accounts/payments/${request}`);
+    expect(await getRow(inv)).toMatchObject({ state: "paid", received: 1_080_000, tds: 100_000 });
+    expect((await newPayment(c, over, request)).to).toBe(r.to); // pressed twice: opens the same one
+    expect((await newPayment(c, over)).errors?.[`${inv}.amount`] ?? (await newPayment(c, over)).errors?.lines).toBeTruthy(); // nothing left to pay
+    expect((await as("accounts", () => a.reversePayment({}, form({ id: request, reason: "" })))).error).toBeTruthy();
+    expect((await as("accounts", () => a.reversePayment({}, form({ id: request, reason: "Typed twice" })))).error).toBeUndefined();
+    expect((await getRow(inv)).state).toBe("issued");
+  });
+
+  it("keeps extra money as credit, uses it, takes it off and refunds it", async () => {
+    const c = await makeClient(id.accounts);
+    const inv = await makeInvoice(id.accounts, c);
+    expect((await newPayment(c, { amount: "5000" })).to).toBeTruthy();
+    expect((await as("accounts", () => a.applyCredit({}, form({ id: inv, amount: "5000.01" })))).error).toContain("credit");
+    expect((await as("accounts", () => a.applyCredit({}, form({ id: inv, amount: "x" })))).errors?.amount).toBeTruthy();
+    expect((await as("accounts", () => a.applyCredit({}, form({ id: inv, amount: "2000" })))).error).toBeUndefined();
+    expect((await getRow(inv)).balance).toBe(980_000);
+    const [used] = (await rest(`acc_allocations?to_invoice=eq.${inv}&undone_at=is.null&select=id`)).body;
+    expect((await as("accounts", () => a.removeCredit({}, form({ id: used.id })))).error).toBeUndefined();
+    const give = (amount: string) => as("accounts", () => a.saveRefund({}, form({ id: randomUUID(), client_id: c, currency: "INR", payment: JSON.stringify(typed({ amount })) })));
+    expect((await give("5000.01")).errors?.amount).toBeTruthy();
+    expect((await give("5000")).to).toMatch(/^\/admin\/accounts\/payments\//);
+  });
+
+  it("drafts, issues and saves a credit note from amounts typed before GST", async () => {
+    const c = await makeClient(id.accounts);
+    const inv = await makeInvoice(id.accounts, c);
+    const save = (credit: object, extra = {}) => as("accounts", () => a.saveCreditNote({}, form({ invoice: inv, credit: JSON.stringify({ reason: "Work not done", notes: "", parts: ["1000"], total: 5, ...credit }), ...extra })));
+    expect((await save({ parts: ["10000.01"] })).errors?.["parts.0"]).toBeTruthy();
+    const r = await save({});
+    expect(r.to).toMatch(/^\/admin\/accounts\/credit-notes\//);
+    const cn = r.to!.split("/").pop()!;
+    expect(await getDoc(cn)).toMatchObject({ kind: "credit_note", status: "draft", total: 118_000, against_id: inv, reason: "Work not done" });
+    expect((await save({ parts: ["2000"] }, { id: cn, version: "1" })).to).toBe(r.to);
+    expect((await getDoc(cn)).total).toBe(236_000);
+    // The rest of the invoice is credited meanwhile, so this one no longer fits.
+    const other = (await save({ parts: ["9000"] })).to!.split("/").pop()!;
+    expect((await issueNow(other)).error).toBeUndefined();
+    expect((await issueNow(cn)).error).toContain("credit");
+    expect((await save({ parts: ["1000"] }, { id: cn, version: "2" })).to).toBe(r.to);
+    expect((await issueNow(cn)).error).toBeUndefined();
+    expect(await getRow(inv)).toMatchObject({ balance: 0, state: "credited" });
+    expect((await as("accounts", () => a.cancelDocument({}, form({ id: inv, reason: "Too late" })))).error).toContain("credit note");
+    // It can't be made or changed through the ordinary form.
+    expect((await as("accounts", () => a.saveDocument({}, form({ kind: "credit_note", client_id: c, doc: rawDoc() })))).error).toBeTruthy();
+  });
+
+  it("saves a statement privately, only if it is still right, and emails it once", async () => {
+    const c = await makeClient(id.accounts);
+    await makeInvoice(id.accounts, c);
+    const save = (closing: string) => as("accounts", () => a.saveStatement({}, form({ client_id: c, currency: "INR", closing, file: PDF })));
+    expect((await save("1")).error).toContain("changed");
+    const r = await save("1180000");
+    expect(r.to).toMatch(/^\/admin\/accounts\/statements\/[0-9a-f-]{36}\/send$/);
+    const st = r.to!.split("/").at(-2)!;
+    const open = (role: Role) => as(role, () => openStatement(new Request("http://localhost/x"), { params: Promise.resolve({ id: st }) })) as Promise<Response>;
+    const res = await open("viewer");
+    expect(res.status).toBe(302);
+    expect(await (await fetch(res.headers.get("location")!)).text()).toContain("%PDF-1.3");
+    expect((await open("admin")).status).toBe(403);
+    const request = randomUUID();
+    const mail = form({ id: st, request, to: "client@example.test", cc: "", subject: `Subject ${request}`, body: "Hello" });
+    expect((await as("accounts", () => a.sendDocument({}, mail))).error).toBeUndefined();
+    expect((await as("accounts", () => a.sendDocument({}, mail))).error).toContain("already");
+    const mine = sent.filter((s) => s.body.subject === `Subject ${request}`);
+    expect(mine).toHaveLength(1);
+    expect((mine[0]!.body.attachments as { filename: string }[])[0]!.filename).toMatch(/^statement-.*\.pdf$/);
+  });
+
   it("lets Viewer and Admin run no action at all", async () => {
     const d = await makeDraft(id.accounts, client);
-    const f = form({ id: d.id, version: "1", kind: "invoice", client_id: client, doc: rawDoc(), reason: "reason", status: "issued", file: PDF, request: randomUUID(), to: "a@example.test", subject: "s", body: "b", name: "x", password: "made-up-password-1", notice: "1" });
+    await makePayment(id.accounts, client, 100, []);
+    const f = form({ id: d.id, version: "1", kind: "invoice", client_id: client, doc: rawDoc(), reason: "reason", status: "issued", file: PDF, request: randomUUID(), to: "a@example.test", subject: "s", body: "b", name: "x", payment: JSON.stringify(typed()), credit: "{}", currency: "INR", closing: "0", amount: "1", invoice: d.id, password: "made-up-password-1", notice: "1" });
     const all = Object.entries(a).filter(([, v]) => typeof v === "function") as [string, (...args: unknown[]) => Promise<unknown>][];
-    expect(all.length).toBeGreaterThanOrEqual(12);
+    expect(all.length).toBeGreaterThanOrEqual(20);
     for (const [name, run] of all) {
       const call = () => (run.length === 1 ? run(f) : run({}, f));
       expect((await as("viewer", call) as { to?: string }).to, name).toBe("/admin/accounts");

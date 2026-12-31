@@ -10,7 +10,7 @@ still opens Insights, Leads and Members until you retire it.
 | **Insights** (`/admin`) | Dashboard of measurable results for 7 / 30 / 90 days or all time: leads, conversions, sources, Google Ads, LARA AI usage, AI cost |
 | **Leads** (`/admin/leads`) | Every enquiry and sign-up, with filters, each lead's source, pipeline stage, and CSV export |
 | **Members** (`/admin/members`) | Every LARA AI member: name, email, phone, business, sign-up method, newsletter opt-in, last sign-in, tool use, first source and lead stage — searchable, filterable, CSV export |
-| **Accounts** (`/admin/accounts`) | Clients, quotes, proforma invoices, invoices, PDFs and company settings (§8). Payments, credit notes, expenses and reports come in later stages |
+| **Accounts** (`/admin/accounts`) | Clients, quotes, proforma invoices, invoices, payments, credit notes, statements, PDFs and company settings (§8). Expenses and reports come in stage 4 |
 | **Staff** (`/admin/staff`) | Owners only: invite, change role, reset an authenticator, remove |
 | **Activity** (`/admin/activity`) | Owners only: who did what and when. Can't be edited |
 | Content | Opens the content manager (`/cms`) |
@@ -110,6 +110,7 @@ Days count in India time (IST).
    - `0003_insights.sql` (the usage table, plus the Won/Lost stages)
    - `0004_staff.sql` (staff logins; back up first, see §1)
    - `0005_accounts.sql` (accounts; back up first, see §8)
+   - `0006_payments.sql` (payments and credit notes; back up first, see §8)
 4. Redeploy. Any missing piece shows as a yellow note at the top of Insights, saying exactly what to add.
 
 ## 4. Measuring Google Ads properly
@@ -159,6 +160,7 @@ This keeps your quotes and invoices. It doesn't replace Tally or your CA, and do
 
 1. **Take a backup** in Supabase.
 2. **Run `supabase/migrations/0005_accounts.sql`** in the SQL Editor. It only adds new tables, functions and a private file bucket, and is safe to run twice.
+   Then run **`0006_payments.sql`**, which adds payments, credit notes and statements and keeps everything already there. If you ever run 0005 again, run 0006 again straight after it.
 3. **Then deploy the code.**
 4. **Fill in Accounts → Settings.** Nothing is filled in for you; anything empty shows "Not set". Legal name, address, state and GST registration (with GSTIN) are needed before anything can be issued.
 5. **Bank details** (owners only) and a **logo** with dark text. Without bank details, invoices simply leave that part out.
@@ -176,12 +178,25 @@ This keeps your quotes and invoices. It doesn't replace Tally or your CA, and do
 - **PDFs** are drawn in the browser from the locked figures the first time someone from Accounts opens the issued document, then stored privately. Only that first copy is kept. Links to it last one minute.
 - **Email** goes out only after a person has seen the preview and pressed Send.
 - **Bank details** can be changed only by an owner who enters their password again. It's logged (last 4 digits only), and other owners see a notice.
-- **"Overdue"** only means the due date has passed. Until payments arrive in stage 3, a paid invoice shows it too.
+
+### Payments, credit and statements
+
+- **Record payment** takes one payment for one or several invoices. **TDS** goes in its own box per invoice: for a ₹1,18,000 invoice, ₹1,08,000 received + ₹10,000 TDS makes it Paid. The site never works out or guesses the TDS.
+- **Statuses change by themselves:** Issued, Part paid, Paid, Overdue (something is still due after the due date), or Credited (settled by credit notes alone).
+- **Money left over** is kept as the client's **unused credit**. Use it from an invoice's page, or record a refund. It is never used automatically. An advance for work not yet billed can need GST straight away: ask your CA.
+- **A saved payment can't be edited.** Reverse it with a reason and enter it again. Both stay on record. If part of it was refunded, reverse the refund first.
+- **Other currencies:** enter the amount in the invoice's currency, the rupees on your bank statement, and any bank charge.
+- **Credit notes** start from an issued invoice, for all or part of it, and use that invoice's GST. They get their own number (`CN-20261231-001`) when issued. If the invoice was already paid, the amount becomes the client's unused credit.
+- **Cancelling** isn't possible for an invoice with a payment or credit note. If the invoice is already in a GST return, make a credit note instead. The form warns when it's after 30 November following the invoice's financial year, the last date to reduce GST in a return.
+- **Statement of account** is on each client's page: opening balance, invoices, credit notes, payments, TDS, refunds and closing balance, one currency at a time. Save it as a PDF, or preview and send it.
+- **Overview:** "Owed to us today" always means today. The figures under it follow the period you choose, in rupees. Credit notes are taken off and cancelled invoices left out. Every figure opens its list. Money out is refunds only until expenses arrive in stage 4.
 
 ### Not covered yet
 
 - 0% GST or exempt sales, which need a bill of supply. The system refuses to issue them.
-- Reverse charge, TDS, payments, credit notes, expenses and reports.
+- Expenses, vendor bills, recurring invoices and reports with CSV export (stage 4).
+- Reverse charge, debit notes, receipt PDFs, and GST on advances.
+- Exchange gains and losses. Outstanding amounts in other currencies use the invoice's own rate.
 - E-invoicing (IRN and QR code).
 - PDFs print English and European letters and ₹, but not Devanagari or emoji. The forms say so.
 
@@ -189,7 +204,7 @@ Ask your CA to look at one sample invoice before you send the first real one.
 
 ### Testing Accounts
 
-`npx vitest run tests/accounts-` checks the money, GST, forms and PDF. With the local Supabase settings from §1 (and storage switched on), it also checks numbering, locking, roles, files and email rules. No email is ever sent by the tests.
+`npx vitest run tests/accounts-` checks the money, GST, forms and PDF. With the local Supabase settings from §1 (and storage switched on), it also checks numbering, locking, payments saved at the same moment, roles, files and email rules. No email is ever sent by the tests.
 
 | File | Role |
 |---|---|
@@ -198,4 +213,6 @@ Ask your CA to look at one sample invoice before you send the first real one.
 | `src/lib/accounts/pdf.ts`, `public/fonts/` | The PDF, and the font with ₹ (Noto Sans, Open Font License) |
 | `src/app/admin/accounts/actions.ts` | Every change; each one checks the role first |
 | `src/lib/server/accounts/` | Reading data, private files, email |
+| `src/lib/accounts/periods.ts` | Financial years, quarters and months |
 | `supabase/migrations/0005_accounts.sql` | Tables, numbering, locking and roles |
+| `supabase/migrations/0006_payments.sql` | Payments, credit, balances, statements and the overview's figures |

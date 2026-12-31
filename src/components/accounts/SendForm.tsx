@@ -8,7 +8,7 @@ import { isEmail } from "@/lib/accounts/input";
 import { Area, Input, Result, smallButton, useAccountsForm } from "./form";
 
 /** Write, then preview, then send. There is no way to send without seeing the preview first. */
-export function SendForm({ id, request, from, replyTo, file, pdfHref, docHref, start }: { id: string; request: string; from: string; replyTo: string | null; file: string; pdfHref: string; docHref: string; start: { to: string; subject: string; body: string } }) {
+export function SendForm({ id, request, from, replyTo, file, pdfHref, back, start }: { id: string; request: string; from: string; replyTo: string | null; file: string; pdfHref: string; back: { href: string; label: string }; start: { to: string; subject: string; body: string } }) {
   const { state, pending, send } = useAccountsForm(sendDocument);
   const [once] = useState(request); // kept for as long as this form is open, so it can only send once
   const [mail, setMail] = useState({ ...start, cc: "" });
@@ -20,8 +20,8 @@ export function SendForm({ id, request, from, replyTo, file, pdfHref, docHref, s
     return (
       <>
         <Result state={state} className="mt-0" />
-        <Link href={docHref} className={`${smallButton} mt-4`}>
-          Back to the document
+        <Link href={back.href} className={`${smallButton} mt-4`}>
+          {back.label}
         </Link>
       </>
     );
@@ -94,7 +94,7 @@ export function SendForm({ id, request, from, replyTo, file, pdfHref, docHref, s
       <Result state={state} />
       {state.error && (
         <p className="mt-3 text-sm text-body">
-          To try again, go <Link href={docHref} className="text-accent hover:underline">back to the document</Link> and press Email to client.
+          To try again, go <Link href={back.href} className="text-accent hover:underline">back</Link> and press Email to client.
         </p>
       )}
     </div>

@@ -1,13 +1,13 @@
 /**
- * Draws a quote, proforma or invoice as an A4 PDF from its saved figures: it
- * never adds anything up. jsPDF and the font are passed in, so the browser loads
- * them only when needed and tests run the same code. Contents follow Rule 46 of
- * the CGST Rules (see docs/ADMIN.md).
+ * Draws a quote, proforma, invoice, credit note or statement as an A4 PDF from its
+ * saved figures: it never adds anything up. jsPDF and the font are passed in, so the
+ * browser loads them only when needed and tests run the same code. Contents follow
+ * Rule 46 (invoices) and Rule 53(1A) (credit notes) of the CGST Rules (see docs/ADMIN.md).
  */
 import type { jsPDF as JsPDF, jsPDFOptions } from "jspdf";
 import { ENDORSEMENT, stateLabel, stateTaxName, taxSummary, type Line } from "./gst";
-import { amountInWords, formatAmount, formatMoney, formatPercent, formatQty, formatRate, toInr } from "./money";
-import { fmtDate, KINDS, type Doc } from "./types";
+import { amountInWords, formatAmount, formatMoney, formatPercent, formatQty, formatRate, toInr, type Currency } from "./money";
+import { fmtDate, KINDS, rowLabel, type Company, type Doc, type Party, type Statement } from "./types";
 
 type JsPDFCtor = new (options?: jsPDFOptions) => JsPDF;
 export interface PdfAssets {
@@ -29,23 +29,19 @@ const halfRate = (bps: number) => `${Number((bps / 200).toFixed(4))}%`;
 export const countryName = (code: string) => new Intl.DisplayNames("en", { type: "region" }).of(code) ?? code;
 
 export function pdfTitle(d: Pick<Doc, "kind">, registered: boolean) {
-  return d.kind === "quote" ? "QUOTATION" : d.kind === "proforma" ? "PROFORMA INVOICE" : registered ? "TAX INVOICE" : "INVOICE";
+  return d.kind === "credit_note" ? "CREDIT NOTE" : d.kind === "quote" ? "QUOTATION" : d.kind === "proforma" ? "PROFORMA INVOICE" : registered ? "TAX INVOICE" : "INVOICE";
 }
 export const pdfFileName = (d: Pick<Doc, "number" | "kind" | "status">) =>
-  `${d.number ? d.number.replaceAll("/", "-") : `draft-${d.kind}`}${d.status === "cancelled" ? "-cancelled" : ""}.pdf`;
+  `${d.number ? d.number.replaceAll("/", "-") : `draft-${d.kind.replace("_", "-")}`}${d.status === "cancelled" ? "-cancelled" : ""}.pdf`;
 
-export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataUrl }: PdfAssets) {
-  const co = d.company_snapshot;
-  const to = d.client_snapshot;
-  if (!co || !to) throw new Error("The document has no company or client details");
-  const gst = d.tax_mode !== "none";
-  const lut = d.tax_mode === "export_lut" || d.tax_mode === "sez_lut";
-  const taxed = gst && !lut;
-  const stateTax = stateTaxName(d.place_of_supply);
-  const title = pdfTitle(d, gst);
+/** Address lines, with the state for India or the country elsewhere. */
+const placeOf = (a: { address: string | null; city: string | null; postal_code: string | null; state_code: string | null }, country = "IN") =>
+  [a.address, [a.city, a.postal_code].filter(Boolean).join(" "), country === "IN" ? a.state_code && stateLabel(a.state_code) : countryName(country)].filter(Boolean).join("\n");
 
+/** An A4 page in the site's PDF style, with the helpers every document shares. */
+function sheet(JsPDFClass: JsPDFCtor, fonts: PdfAssets["fonts"], title: string, author: string) {
   const doc = new JsPDFClass({ unit: "mm", format: "a4", compress: true });
-  doc.setProperties({ title: `${title} ${d.number ?? "draft"}`, author: co.legal_name ?? "", creator: "LARA Accounts" });
+  doc.setProperties({ title, author, creator: "LARA Accounts" });
   for (const [style, data] of [["normal", fonts.regular], ["bold", fonts.bold]] as const) {
     doc.addFileToVFS(`noto-${style}.ttf`, data);
     doc.addFont(`noto-${style}.ttf`, "noto", style);
@@ -54,7 +50,6 @@ export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataU
   const H = doc.internal.pageSize.getHeight();
   const R = W - M;
   const BOTTOM = H - 16;
-  let y = M;
 
   const font = (size: number, bold = false, color = INK) => {
     doc.setFont("noto", bold ? "bold" : "normal");
@@ -79,6 +74,56 @@ export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataU
     if (w > width) doc.setFontSize((size * width) / w);
     doc.text(s, x, base, { align: "right" });
   };
+  const rule = (at: number, x1 = M, x2 = R) => {
+    doc.setDrawColor(LINE);
+    doc.setLineWidth(0.25);
+    doc.line(x1, at, x2, at);
+  };
+  const mid = W / 2 + 6;
+  /** Our own details, top left. Returns the y below them. */
+  const company = (co: Company, gst: boolean, logoDataUrl?: string) => {
+    let left = M;
+    if (logoDataUrl) {
+      const p = doc.getImageProperties(logoDataUrl);
+      const k = Math.min(48 / p.width, 18 / p.height);
+      doc.addImage(logoDataUrl, p.fileType, M, left, p.width * k, p.height * k);
+      left += p.height * k + 3;
+    }
+    left = block(co.legal_name ?? "", M, left, mid - M - 8, 13, true);
+    if (co.trade_name && co.trade_name !== co.legal_name) left = block(`Trade name: ${co.trade_name}`, M, left, mid - M - 8);
+    left = block(placeOf(co), M, left + 0.6, mid - M - 8, 8.5, false, MUTED);
+    if (gst && co.gstin) left = block(`GSTIN: ${co.gstin}`, M, left + 0.6, mid - M - 8, 8.5, true);
+    if (co.pan) left = block(`PAN: ${co.pan}`, M, left, mid - M - 8);
+    const contact = [co.email, co.phone, co.website].filter(Boolean).join("  •  ");
+    if (contact) left = block(contact, M, left, mid - M - 8, 8, false, MUTED);
+    return left;
+  };
+  const pageNumbers = (label: string, before?: () => void) => {
+    const n = doc.getNumberOfPages();
+    for (let p = 1; p <= n; p++) {
+      doc.setPage(p);
+      before?.();
+      font(7.5, false, MUTED);
+      doc.text(label, M, H - 8);
+      doc.text(`Page ${p} of ${n}`, R, H - 8, { align: "right" });
+    }
+  };
+  return { doc, W, H, R, BOTTOM, mid, font, wrap, lineH, block, right, rule, company, pageNumbers };
+}
+
+export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataUrl }: PdfAssets) {
+  const co = d.company_snapshot;
+  const to = d.client_snapshot;
+  if (!co || !to) throw new Error("The document has no company or client details");
+  const gst = d.tax_mode !== "none";
+  const credit = d.kind === "credit_note";
+  const lut = d.tax_mode === "export_lut" || d.tax_mode === "sez_lut";
+  const taxed = gst && !lut;
+  const stateTax = stateTaxName(d.place_of_supply);
+  const title = pdfTitle(d, gst);
+
+  const { doc, W, H, R, BOTTOM, mid, font, wrap, lineH, block, right, rule, company, pageNumbers } = sheet(JsPDFClass, fonts, `${title} ${d.number ?? "draft"}`, co.legal_name ?? "");
+  let y = M;
   const newPage = () => {
     doc.addPage();
     y = M;
@@ -86,31 +131,9 @@ export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataU
   const need = (h: number) => {
     if (y + h > BOTTOM) newPage();
   };
-  const rule = (at: number, x1 = M, x2 = R) => {
-    doc.setDrawColor(LINE);
-    doc.setLineWidth(0.25);
-    doc.line(x1, at, x2, at);
-  };
 
   // ── Company and title ──
-  const mid = W / 2 + 6;
-  let left = y;
-  if (logoDataUrl) {
-    const p = doc.getImageProperties(logoDataUrl);
-    const k = Math.min(48 / p.width, 18 / p.height);
-    doc.addImage(logoDataUrl, p.fileType, M, left, p.width * k, p.height * k);
-    left += p.height * k + 3;
-  }
-  left = block(co.legal_name ?? "", M, left, mid - M - 8, 13, true);
-  if (co.trade_name && co.trade_name !== co.legal_name) left = block(`Trade name: ${co.trade_name}`, M, left, mid - M - 8);
-  const place = (a: { address: string | null; city: string | null; postal_code: string | null; state_code: string | null }, country = "IN") =>
-    [a.address, [a.city, a.postal_code].filter(Boolean).join(" "), country === "IN" ? a.state_code && stateLabel(a.state_code) : countryName(country)].filter(Boolean).join("\n");
-  left = block(place(co), M, left + 0.6, mid - M - 8, 8.5, false, MUTED);
-  if (gst && co.gstin) left = block(`GSTIN: ${co.gstin}`, M, left + 0.6, mid - M - 8, 8.5, true);
-  if (co.pan) left = block(`PAN: ${co.pan}`, M, left, mid - M - 8);
-  const contact = [co.email, co.phone, co.website].filter(Boolean).join("  •  ");
-  if (contact) left = block(contact, M, left, mid - M - 8, 8, false, MUTED);
-
+  const left = company(co, gst, logoDataUrl);
   let rt = y;
   right(title, R, rt + 16 * PT, R - mid, 16, true);
   rt += lineH(16);
@@ -124,11 +147,13 @@ export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataU
     rt += lineH(10);
   }
   rt += 2;
-  const noun = d.kind === "quote" ? "Quote" : d.kind === "proforma" ? "Proforma" : "Invoice";
+  const noun = d.kind === "quote" ? "Quote" : d.kind === "proforma" ? "Proforma" : credit ? "Credit note" : "Invoice";
   const facts: [string, string][] = [
     [`${noun} number`, d.number ?? "Given on issue"],
     [`${noun} date`, d.issue_date ? fmtDate(d.issue_date) : "Day of issue"],
-    [KINDS[d.kind].due, d.due_date ? fmtDate(d.due_date) : `${d.due_days} days from issue`],
+    ...(credit
+      ? ([["Against invoice", d.against_number ?? ""], ["Invoice date", fmtDate(d.against_date)]] as [string, string][])
+      : ([[KINDS[d.kind].due, d.due_date ? fmtDate(d.due_date) : `${d.due_days} days from issue`]] as [string, string][])),
   ];
   if (d.reference) facts.push(["Reference", d.reference]);
   if (gst) {
@@ -150,11 +175,12 @@ export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataU
   y += 4;
 
   // ── Client ──
-  y = block(d.kind === "quote" ? "Prepared for" : "Bill to", M, y, 100, 7.5, false, MUTED);
+  y = block(d.kind === "quote" ? "Prepared for" : credit ? "Credit to" : "Bill to", M, y, 100, 7.5, false, MUTED);
   y = block(to.name, M, y, R - M, 10.5, true);
   if (to.contact_name) y = block(to.contact_name, M, y, R - M);
-  y = block(place(to, to.country), M, y, R - M, 8.5, false, MUTED);
+  y = block(placeOf(to, to.country), M, y, R - M, 8.5, false, MUTED);
   if (gst && to.gstin) y = block(`GSTIN: ${to.gstin}`, M, y, R - M, 8.5, true);
+  if (credit && d.reason) y = block(`Reason: ${d.reason}`, M, y + 2, R - M);
   y += 5;
 
   // ── Lines ──
@@ -164,8 +190,8 @@ export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataU
     { head: "#", w: 8, left: true, value: (_l, i) => String(i + 1) },
     { head: "Description", w: 0, left: true, value: () => "" },
     ...(gst ? [{ head: "SAC", w: 16, value: (l: Line) => l.sac || "–" }] : []),
-    { head: "Qty", w: 16, value: (l) => formatQty(l.qtyMilli) },
-    { head: `Rate (${unit})`, w: 27, value: (l) => formatAmount(l.unitPrice, d.currency) },
+    // A credit note line is an amount taken off, not a quantity at a rate.
+    ...(credit ? [] : [{ head: "Qty", w: 16, value: (l: Line) => formatQty(l.qtyMilli) }, { head: `Rate (${unit})`, w: 27, value: (l: Line) => formatAmount(l.unitPrice, d.currency) }]),
     ...(taxed ? [{ head: "GST", w: 13, value: (l: Line) => formatPercent(l.gstBps) }] : []),
     { head: `${gst ? "Taxable value" : "Amount"} (${unit})`, w: 34, value: (l) => formatAmount(l.taxable, d.currency) },
   ];
@@ -239,7 +265,7 @@ export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataU
   doc.setFillColor(TINT);
   doc.rect(tx - 3, y, R - tx + 3, 9, "F");
   font(10.5, true);
-  doc.text("Total", tx, y + 6);
+  doc.text(credit ? "Total credited" : "Total", tx, y + 6);
   right(money(d.total), R - 2, y + 6, R - tx - 18, 10.5, true);
   y += 12;
   y = block(amountInWords(d.total, d.currency), M, y, R - M, 8.5, true) + 1;
@@ -313,19 +339,101 @@ export function renderDocument(JsPDFClass: JsPDFCtor, d: Doc, { fonts, logoDataU
   }
 
   // ── Every page ──
-  const n = doc.getNumberOfPages();
-  for (let p = 1; p <= n; p++) {
-    doc.setPage(p);
-    if (d.status !== "issued") {
-      doc.saveGraphicsState();
-      doc.setGState(doc.GState({ opacity: 0.12 }));
-      font(84, true, d.status === "draft" ? MUTED : RED);
-      doc.text(d.status === "draft" ? "DRAFT" : "CANCELLED", W / 2, H / 2 + 20, { align: "center", angle: 45 });
-      doc.restoreGraphicsState();
-    }
-    font(7.5, false, MUTED);
-    doc.text(`${title} ${d.number ?? "(draft)"}`, M, H - 8);
-    doc.text(`Page ${p} of ${n}`, R, H - 8, { align: "right" });
+  pageNumbers(`${title} ${d.number ?? "(draft)"}`, () => {
+    if (d.status === "issued") return;
+    doc.saveGraphicsState();
+    doc.setGState(doc.GState({ opacity: 0.12 }));
+    font(84, true, d.status === "draft" ? MUTED : RED);
+    doc.text(d.status === "draft" ? "DRAFT" : "CANCELLED", W / 2, H / 2 + 20, { align: "center", angle: 45 });
+    doc.restoreGraphicsState();
+  });
+  return doc;
+}
+
+// ── Statement of account ───────────────────────────────────────────────────
+
+export interface StatementDoc extends Statement {
+  company: Company;
+  client: Party;
+  currency: Currency;
+  from: string;
+  to: string;
+  /** The day it was made. */
+  made: string;
+}
+export const statementFileName = (client: Pick<Party, "name">, p: { from: string; to: string }) =>
+  `statement-${client.name.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "client"}-${p.from}-to-${p.to}.pdf`;
+
+export function renderStatement(JsPDFClass: JsPDFCtor, s: StatementDoc, { fonts, logoDataUrl }: PdfAssets) {
+  const title = "STATEMENT OF ACCOUNT";
+  const { doc, W, R, BOTTOM, mid, font, wrap, lineH, block, right, rule, company, pageNumbers } = sheet(JsPDFClass, fonts, `${title} ${s.client.name}`, s.company.legal_name ?? "");
+  const left = company(s.company, s.company.gst_registered === true, logoDataUrl);
+  let rt = M;
+  right(title, R, rt + 14 * PT, R - mid, 14, true);
+  rt += lineH(14) + 2;
+  for (const [k, v] of [["From", fmtDate(s.from)], ["To", fmtDate(s.to)], ["Made on", fmtDate(s.made)], ["Currency", s.currency]] as const) {
+    font(8.5, false, MUTED);
+    doc.text(k, mid, rt + 8.5 * PT);
+    right(v, R, rt + 8.5 * PT, R - mid - 32, 8.5, true);
+    rt += lineH(8.5) + 0.7;
   }
+  let y = Math.max(left, rt) + 4;
+  rule(y);
+  y = block(s.client.name, M, y + 4, R - M, 10.5, true);
+  y = block(placeOf(s.client, s.client.country), M, y, R - M, 8.5, false, MUTED);
+  if (s.client.gstin) y = block(`GSTIN: ${s.client.gstin}`, M, y, R - M, 8.5, true);
+  y += 5;
+
+  const w = { date: 24, amount: 31 };
+  const text = R - M - w.date - 3 * w.amount;
+  const at = [R - 2 * w.amount, R - w.amount, R]; // right edges of the three amount columns
+  const unit = s.currency === "INR" ? "₹" : s.currency;
+  const head = () => {
+    doc.setFillColor(TINT);
+    doc.rect(M, y, R - M, 7, "F");
+    font(7.5, true, MUTED);
+    doc.text("Date", M + 2, y + 4.6);
+    doc.text("Details", M + w.date + 2, y + 4.6);
+    [`Charged (${unit})`, `Paid or credited (${unit})`, `Balance (${unit})`].forEach((h, i) => right(h, at[i]! - 2, y + 4.6, w.amount - 3, 7.5, true, MUTED));
+    y += 8.5;
+  };
+  const amount = (n: number) => formatAmount(n, s.currency);
+  const line = (date: string, what: string, cells: string[], bold = false) => {
+    font(8.5, bold);
+    const lines = wrap(what, text - 4);
+    if (y + lines.length * lineH(8.5) + 3 > BOTTOM) {
+      doc.addPage();
+      y = M;
+      head();
+    }
+    font(8.5, bold, MUTED);
+    doc.text(date, M + 2, y + 8.5 * PT);
+    font(8.5, bold);
+    lines.forEach((l, i) => doc.text(l, M + w.date + 2, y + 8.5 * PT + i * lineH(8.5)));
+    cells.forEach((c, i) => right(c, at[i]! - 2, y + 8.5 * PT, w.amount - 3, 8.5, bold));
+    y += lines.length * lineH(8.5) + 1.2;
+    rule(y);
+    y += 1.8;
+  };
+  head();
+  line(fmtDate(s.from), "Opening balance", ["", "", amount(s.opening)], true);
+  for (const r of s.rows) line(fmtDate(r.on), rowLabel(r), [r.debit ? amount(r.debit) : "", r.credit ? amount(r.credit) : "", amount(r.balance)]);
+  if (!s.rows.length) line("", "Nothing in this period", ["", "", ""]);
+  line("", "Total for this period", [amount(s.debit), amount(s.credit), ""], true);
+
+  if (y + 20 > BOTTOM) {
+    doc.addPage();
+    y = M;
+  }
+  y += 3;
+  const tx = W / 2 - 6;
+  doc.setFillColor(TINT);
+  doc.rect(tx - 3, y, R - tx + 3, 9, "F");
+  font(10.5, true);
+  doc.text(s.closing > 0 ? "Balance to be paid" : s.closing < 0 ? "In credit" : "Balance", tx, y + 6);
+  right(formatMoney(Math.abs(s.closing), s.currency), R - 2, y + 6, R - tx - 42, 10.5, true);
+  y += 13;
+  block("Balances with a minus sign are in the client's favour. TDS counts as paid.", M, y, R - M, 7.5, false, MUTED);
+  pageNumbers(title);
   return doc;
 }

@@ -1,5 +1,6 @@
 /** Staff list, open invites and the activity log, for the owners' pages (server-only; pages check the role first). */
 import { serviceSelect } from "@/lib/server/supabase-admin";
+import { formatMoney, isCurrency } from "@/lib/accounts/money";
 import type { Role } from "@/lib/staff/roles";
 
 export interface StaffRow {
@@ -26,7 +27,7 @@ export interface ActivityRow {
   actor_role: string | null;
   action: string;
   target: string | null;
-  details: Record<string, string>;
+  details: Record<string, string | number>;
   ip: string | null;
 }
 
@@ -43,7 +44,9 @@ export const listActivity = (before?: number) =>
 /** One log entry in plain words. */
 export function describeActivity(a: Pick<ActivityRow, "action" | "target" | "details">) {
   const d = a.details ?? {};
+  const money = formatMoney(Number(d.amount) || 0, isCurrency(d.currency) ? d.currency : "INR");
   const via = d.via ? ` from the ${d.via}` : "";
+  const kind = String(d.kind ?? "").replace("_", " ");
   switch (a.action) {
     case "session.signed_in":
       return "Signed in";
@@ -82,15 +85,27 @@ export function describeActivity(a: Pick<ActivityRow, "action" | "target" | "det
     case "client.restored":
       return `Restored client ${a.target}`;
     case "draft.created":
-      return `Started a draft ${d.kind} for ${a.target}${d.from ? ` from ${d.from}` : ""}`;
+      return `Started a draft ${kind} for ${a.target}${d.from ? ` from ${d.from}` : ""}`;
     case "draft.changed":
-      return `Changed a draft ${d.kind} for ${a.target}: ${d.fields}`;
+      return `Changed a draft ${kind} for ${a.target}: ${d.fields}`;
     case "draft.deleted":
-      return `Deleted a draft ${d.kind} for ${a.target}`;
+      return `Deleted a draft ${kind} for ${a.target}`;
     case "document.issued":
-      return `Issued ${d.kind} ${a.target} to ${d.client}`;
+      return `Issued ${kind} ${a.target} to ${d.client}`;
     case "document.cancelled":
-      return `Cancelled ${d.kind} ${a.target}: ${d.reason}`;
+      return `Cancelled ${kind} ${a.target}: ${d.reason}`;
+    case "payment.recorded":
+      return `Recorded ${money} from ${a.target}${d.tds ? ` and ${formatMoney(Number(d.tds))} TDS` : ""}${d.invoices ? ` for ${d.invoices}` : ""}`;
+    case "payment.reversed":
+      return `Reversed a payment of ${money} from ${a.target}: ${d.reason}`;
+    case "refund.recorded":
+      return `Recorded a refund of ${money} to ${a.target}`;
+    case "refund.reversed":
+      return `Reversed a refund of ${money} to ${a.target}: ${d.reason}`;
+    case "credit.used":
+      return `Used ${money} of ${a.target}'s credit on ${d.invoices}`;
+    case "credit.removed":
+      return `Took ${money} of ${a.target}'s credit off ${d.invoices}`;
     case "document.emailed":
       return `Emailed ${a.target} to ${d.to}`;
     case "document.email_failed":

@@ -58,3 +58,42 @@ export async function issue(actor: string, id: string, over: Record<string, unkn
   return rpc("acc_issue", { p_actor: actor, p_id: id, p_version: doc!.version, p_client_version: doc!.acc_clients.version, p_settings_version: set!.version, ...over });
 }
 export const getDoc = async (id: string) => (await rest(`acc_documents?id=eq.${id}&select=*`)).body[0];
+
+/** An issued invoice: ₹10,000 + 18% GST = ₹11,800 unless told otherwise. */
+export async function makeInvoice(actor: string, client: string, over: Record<string, unknown> = {}, lines?: LineInput[], mode?: TaxMode) {
+  const { id } = must(await saveDraft(actor, draftData(client, over, lines, mode))).body as { id: string };
+  must(await issue(actor, id));
+  return id;
+}
+/** What the list pages read: the document with its balance and status. */
+export const getRow = async (id: string) => (await rest(`acc_document_rows?id=eq.${id}&select=*`)).body[0];
+export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+export type Split = { invoice: string; amount: number; tds?: number };
+export const paymentData = (client: string, amount: number, lines: Split[], over: Record<string, unknown> = {}) => ({
+  client_id: client, currency: "INR", amount, paid_on: today(), method: "bank_transfer", reference: "UTR-1", notes: null, bank_inr: amount, charge_inr: 0, lines: lines.map((l) => ({ tds: 0, ...l })), ...over,
+});
+export const pay = (actor: string, client: string, amount: number, lines: Split[], over: Record<string, unknown> = {}, id: string = randomUUID()) => rpc("acc_save_payment", { p_actor: actor, p_id: id, p_data: paymentData(client, amount, lines, over) });
+export async function makePayment(actor: string, client: string, amount: number, lines: Split[], over: Record<string, unknown> = {}) {
+  const id = randomUUID();
+  must(await pay(actor, client, amount, lines, over, id));
+  return id;
+}
+export const refund = (actor: string, client: string, amount: number, id: string = randomUUID()) =>
+  rpc("acc_save_refund", { p_actor: actor, p_id: id, p_data: { client_id: client, currency: "INR", amount, paid_on: today(), method: "bank_transfer", reference: null, notes: null, bank_inr: amount, charge_inr: 0 } });
+
+/** Credit note draft for the whole or part (paise before GST) of each invoice line. */
+export async function creditDraft(actor: string, invoice: string, parts?: number[], over: Record<string, unknown> = {}) {
+  const inv = await getDoc(invoice);
+  const typed = (parts ?? inv.lines.map((l: { taxable: number }) => l.taxable)).flatMap((unitPrice: number, of: number) => (unitPrice ? [{ ...inv.lines[of], qtyMilli: 1000, unitPrice, discount: null, of }] : []));
+  const { lines, ...totals } = computeDocument(typed, inv.tax_mode);
+  return saveDraft(actor, {
+    kind: "credit_note", against_id: invoice, reason: "Made-up reason", client_id: inv.client_id, currency: inv.currency, fx_micro: inv.fx_micro, place_of_supply: inv.place_of_supply, pay_igst: inv.pay_igst, tax_mode: inv.tax_mode,
+    lines: lines.map((l, i) => ({ ...l, of: typed[i].of })), ...totals, total_inr: Math.round((totals.total * inv.fx_micro) / 1e6), due_days: 0, reference: null, notes: null, terms: null, ...over,
+  });
+}
+export async function makeCredit(actor: string, invoice: string, parts?: number[]) {
+  const { id } = must(await creditDraft(actor, invoice, parts)).body as { id: string };
+  must(await issue(actor, id));
+  return id;
+}

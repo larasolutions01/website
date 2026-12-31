@@ -97,6 +97,40 @@ export function computeDocument(input: LineInput[], mode: TaxMode): Totals & { l
   return { lines, gross: sum("gross"), discount: sum("discountAmount"), taxable: sum("taxable"), cgst: sum("cgst"), sgst: sum("sgst"), igst: sum("igst"), total: sum("total") };
 }
 
+/** One line of a credit note. `of` is which line of the invoice it reduces, counted from 0. */
+export interface CreditLine extends Line {
+  of: number;
+}
+export type CreditLeft = Pick<Line, "taxable" | "cgst" | "sgst" | "igst">;
+/** What can still be credited on each line of an invoice, after the credit notes already issued. */
+export const creditLeft = (invoice: Line[], notes: CreditLine[][]): CreditLeft[] =>
+  invoice.map((l, i) => {
+    const used = notes.flat().filter((n) => n.of === i);
+    const left = (k: keyof CreditLeft) => l[k] - used.reduce((n, u) => n + u[k], 0);
+    return { taxable: left("taxable"), cgst: left("cgst"), sgst: left("sgst"), igst: left("igst") };
+  });
+
+/**
+ * Credit note totals from an amount before GST for each invoice line (0 = none).
+ * GST follows the invoice's own rate. Crediting all that is left of a line takes
+ * back exactly the tax that is left, so several part credits never drift from the invoice.
+ */
+export function computeCredit(invoice: Line[], left: CreditLeft[], parts: number[], mode: TaxMode): Totals & { lines: CreditLine[] } {
+  const lines = invoice.flatMap((l, of): CreditLine[] => {
+    const taxable = parts[of] ?? 0;
+    const room = left[of]!;
+    if (!taxable) return [];
+    if (taxable < 0 || taxable > room.taxable) throw new Error("A credit can't be more than is left on the line");
+    const typed: LineInput = { description: l.description, sac: l.sac, qtyMilli: 1000, unitPrice: taxable, discount: null, gstBps: l.gstBps };
+    const [full] = computeDocument([typed], mode).lines;
+    const all = taxable === room.taxable;
+    const [cgst, sgst, igst] = (["cgst", "sgst", "igst"] as const).map((k) => (all ? room[k] : Math.min(full![k], room[k]))) as [number, number, number];
+    return [{ ...full!, cgst, sgst, igst, total: taxable + cgst + sgst + igst, of }];
+  });
+  const sum = (k: "taxable" | "cgst" | "sgst" | "igst" | "total") => lines.reduce((n, l) => n + l[k], 0);
+  return { lines, gross: sum("taxable"), discount: 0, taxable: sum("taxable"), cgst: sum("cgst"), sgst: sum("sgst"), igst: sum("igst"), total: sum("total") };
+}
+
 /** Tax by SAC and rate, for the table under the invoice lines. */
 export function taxSummary(lines: Line[]) {
   const out = new Map<string, { sac: string; gstBps: number; taxable: number; cgst: number; sgst: number; igst: number }>();

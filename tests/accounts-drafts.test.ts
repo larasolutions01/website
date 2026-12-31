@@ -56,9 +56,9 @@ describe("drafts", () => {
 describe("activity log wording", () => {
   it("has plain words for every action the accounts database logs", async () => {
     const { readFileSync } = await import("node:fs");
-    const sql = readFileSync("supabase/migrations/0005_accounts.sql", "utf8");
-    const actions = new Set([...sql.matchAll(/'((?:settings|bank|client|draft|document)\.[a-z_]+)'/g)].map((m) => m[1]!));
-    expect(actions.size).toBeGreaterThanOrEqual(12);
+    const sql = ["0005_accounts", "0006_payments"].map((f) => readFileSync(`supabase/migrations/${f}.sql`, "utf8")).join();
+    const actions = new Set([...sql.matchAll(/'((?:settings|bank|client|draft|document|payment|refund|credit)\.[a-z_]+)'/g)].map((m) => m[1]!));
+    expect(actions.size).toBeGreaterThanOrEqual(18);
     for (const action of actions) expect(describeActivity({ action, target: "X", details: {} }), action).not.toContain(action);
   });
 });

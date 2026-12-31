@@ -1,5 +1,5 @@
-/** Makes a document's PDF in this browser. Loaded only when a PDF is needed. */
-import { pdfFileName, renderDocument } from "@/lib/accounts/pdf";
+/** Makes PDFs in this browser. Loaded only when a PDF is needed. */
+import { pdfFileName, renderDocument, renderStatement, statementFileName, type StatementDoc } from "@/lib/accounts/pdf";
 import type { Doc } from "@/lib/accounts/types";
 
 async function dataUrl(url: string, type: string) {
@@ -15,8 +15,16 @@ async function dataUrl(url: string, type: string) {
 }
 const font = async (name: string) => (await dataUrl(`/fonts/noto-sans-${name}.ttf`, "font/ttf")).split(",")[1]!;
 
-export async function makePdf(doc: Doc) {
-  const logo = doc.company_snapshot?.logo_path;
+async function tools(logo: string | null | undefined) {
   const [{ jsPDF }, regular, bold, logoDataUrl] = await Promise.all([import("jspdf"), font("regular"), font("bold"), logo ? dataUrl(`/admin/accounts/logo?p=${encodeURIComponent(logo)}`, "image/png") : undefined]);
-  return { blob: renderDocument(jsPDF, doc, { fonts: { regular, bold }, logoDataUrl }).output("blob"), name: pdfFileName(doc) };
+  return { jsPDF, assets: { fonts: { regular, bold }, logoDataUrl } };
+}
+
+export async function makePdf(doc: Doc) {
+  const { jsPDF, assets } = await tools(doc.company_snapshot?.logo_path);
+  return { blob: renderDocument(jsPDF, doc, assets).output("blob"), name: pdfFileName(doc) };
+}
+export async function makeStatement(s: StatementDoc) {
+  const { jsPDF, assets } = await tools(s.company.logo_path);
+  return { blob: renderStatement(jsPDF, s, assets).output("blob"), name: statementFileName(s.client, s) };
 }

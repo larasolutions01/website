@@ -10,6 +10,8 @@ interface Series {
 interface Bucket {
   label: string;
   values: number[];
+  /** Opens the list behind this column. */
+  href?: string;
 }
 
 /** Clean axis: a whole-number step of 1, 2 or 5 × 10ⁿ giving about four intervals. */
@@ -31,6 +33,8 @@ function topRounded(x: number, y: number, w: number, h: number, r = 4) {
 /**
  * Stacked (or single-series) columns over time, with a hover/focus tooltip,
  * a legend for 2+ series, and a table view so no value depends on hover.
+ * `grouped` puts the series side by side instead, for things that don't add up
+ * to one total, such as money in and money out.
  */
 export function ColumnChart({
   buckets,
@@ -38,12 +42,18 @@ export function ColumnChart({
   label,
   height = 220,
   format = fmtInt,
+  axisFormat = format,
+  axisWidth = 40,
+  grouped = false,
 }: {
   buckets: Bucket[];
   series: Series[];
   label: string;
   height?: number;
   format?: (n: number) => string;
+  axisFormat?: (n: number) => string;
+  axisWidth?: number;
+  grouped?: boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -57,13 +67,14 @@ export function ColumnChart({
     return () => ro.disconnect();
   }, []);
 
-  const pad = { top: 10, right: 8, bottom: 26, left: 40 };
+  const pad = { top: 10, right: 8, bottom: 26, left: axisWidth };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const totals = buckets.map((b) => b.values.reduce((a, v) => a + v, 0));
-  const { max, ticks } = niceScale(Math.max(0, ...totals));
+  const { max, ticks } = niceScale(Math.max(0, ...(grouped ? buckets.flatMap((b) => b.values) : totals)));
   const band = buckets.length ? plotW / buckets.length : plotW;
-  const barW = Math.max(3, Math.min(24, band * 0.7));
+  const side = grouped ? series.length : 1; // columns next to each other in one band
+  const barW = Math.max(3, Math.min(24, (band * 0.7 - 2 * (side - 1)) / side));
   const y = (v: number) => pad.top + plotH - (v / max) * plotH;
   const labelEvery = Math.max(1, Math.ceil(buckets.length / Math.max(1, Math.floor(plotW / 58))));
   const allZero = totals.every((t) => t === 0);
@@ -73,6 +84,7 @@ export function ColumnChart({
     if (e.key === "ArrowRight") setActive((i) => Math.min(buckets.length - 1, (i ?? -1) + 1));
     else if (e.key === "ArrowLeft") setActive((i) => Math.max(0, (i ?? buckets.length) - 1));
     else if (e.key === "Escape") setActive(null);
+    else if (e.key === "Enter" && active !== null && buckets[active]?.href) window.location.assign(buckets[active].href);
     else return;
     e.preventDefault();
   };
@@ -107,19 +119,20 @@ export function ColumnChart({
             <g key={t}>
               <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? VIZ.axis : VIZ.grid} strokeWidth={1} />
               <text x={pad.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-current text-[11px] text-muted tabular-nums">
-                {format(t)}
+                {axisFormat(t)}
               </text>
             </g>
           ))}
           {buckets.map((b, i) => {
             const cx = pad.left + band * i + band / 2;
-            const x = cx - barW / 2;
+            const x = cx - (barW * side + 2 * (side - 1)) / 2;
             let acc = 0;
             const top = b.values.reduce((last, v, si) => (v > 0 ? si : last), -1);
             return (
               <g key={b.label + i} opacity={active === null || active === i ? 1 : 0.55}>
                 {b.values.map((v, si) => {
                   if (v <= 0) return null;
+                  if (grouped) return <path key={si} d={topRounded(x + si * (barW + 2), y(v), barW, Math.max(1, y(0) - y(v)))} fill={series[si]?.color} />;
                   const y0 = y(acc);
                   acc += v;
                   const y1 = y(acc);
@@ -138,6 +151,8 @@ export function ColumnChart({
                 )}
                 {/* Hit target: the whole band, taller than the mark. */}
                 <rect
+                  className={b.href ? "cursor-pointer" : undefined}
+                  onClick={b.href ? () => window.location.assign(b.href!) : undefined}
                   x={pad.left + band * i}
                   y={pad.top}
                   width={band}
@@ -170,7 +185,7 @@ export function ColumnChart({
                   <span className="text-body">{s.name}</span>
                 </li>
               ))}
-              {series.length > 1 && (
+              {series.length > 1 && !grouped && (
                 <li className="border-t border-line pt-0.5 text-body">
                   Total <strong className="tabular-nums text-fg">{format(totals[tipIndex] ?? 0)}</strong>
                 </li>
@@ -191,19 +206,19 @@ export function ColumnChart({
                     {s.name}
                   </th>
                 ))}
-                {series.length > 1 && <th className="px-3 py-2 text-right">Total</th>}
+                {series.length > 1 && !grouped && <th className="px-3 py-2 text-right">Total</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {buckets.map((b, i) => (
                 <tr key={b.label + i}>
-                  <td className="px-3 py-1.5 text-body">{b.label}</td>
+                  <td className="px-3 py-1.5 text-body">{b.href ? <a href={b.href} className="text-accent hover:underline">{b.label}</a> : b.label}</td>
                   {b.values.map((v, si) => (
                     <td key={si} className="px-3 py-1.5 text-right tabular-nums text-fg">
                       {format(v)}
                     </td>
                   ))}
-                  {series.length > 1 && <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-fg">{format(totals[i] ?? 0)}</td>}
+                  {series.length > 1 && !grouped && <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-fg">{format(totals[i] ?? 0)}</td>}
                 </tr>
               ))}
             </tbody>

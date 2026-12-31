@@ -1,7 +1,7 @@
 /** Checking what people type into the Accounts forms, and what stops a document being issued. */
 import { describe, expect, it } from "vitest";
 import { buildFigures, issueProblems, readBank, readClient, readDocument, readSettings, unprintable, type RawDocument } from "@/lib/accounts/input";
-import { statusOf, todayIst, type Client, type Settings } from "@/lib/accounts/types";
+import { todayIst, type Client, type Settings } from "@/lib/accounts/types";
 
 const from = (o: Record<string, string>) => (k: string) => o[k] ?? "";
 const errorsOf = (r: { ok: boolean; errors?: Record<string, string> }) => (r.ok ? {} : r.errors!);
@@ -145,13 +145,8 @@ describe("what stops a document being issued", () => {
   });
 });
 
-describe("status", () => {
-  const d = { status: "issued" as const, kind: "invoice" as const, due_date: "2026-12-31" };
-  it("turns overdue the day after the due date, in India time", () => {
-    expect(statusOf(d, "2026-12-31")).toBe("issued");
-    expect(statusOf(d, "2027-01-01")).toBe("overdue");
-    expect(statusOf({ ...d, kind: "quote" }, "2027-01-01")).toBe("expired");
-    expect(statusOf({ ...d, status: "cancelled" }, "2027-01-01")).toBe("cancelled");
+describe("today", () => {
+  it("changes at midnight in India", () => {
     expect(todayIst(new Date("2026-12-31T18:29:59Z"))).toBe("2026-12-31");
     expect(todayIst(new Date("2026-12-31T18:30:00Z"))).toBe("2027-01-01");
   });

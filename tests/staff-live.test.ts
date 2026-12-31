@@ -144,7 +144,7 @@ describe.skipIf(!hasLocalSupabase || !BASE)("the running site", { concurrent: tr
     return { status: r.status, to: to && to.replace(BASE, ""), html, headers: r.headers };
   };
   const NO_ID = "22222222-2222-4222-8222-222222222222";
-  const PAGES = ["", "/invoices", "/quotes/new", "/clients", "/clients/new", "/settings", `/invoices/${NO_ID}`, `/invoices/${NO_ID}/edit`, `/invoices/${NO_ID}/send`].map((p) => `/admin/accounts${p}`).concat("/admin/staff", "/admin/activity");
+  const PAGES = ["", "/invoices", "/quotes/new", "/clients", "/clients/new", "/settings", `/invoices/${NO_ID}`, `/invoices/${NO_ID}/edit`, `/invoices/${NO_ID}/send`, "/credit-notes", "/payments", "/payments/new", "/payments/refund", `/payments/${NO_ID}`, "/sales", `/clients/${NO_ID}/statement`, `/statements/${NO_ID}/send`].map((p) => `/admin/accounts${p}`).concat("/admin/staff", "/admin/activity");
   const LEADS = ["/admin", "/admin/leads", "/admin/members"];
   const CSV = ["/admin/leads.csv", "/admin/members.csv"];
 
@@ -157,7 +157,7 @@ describe.skipIf(!hasLocalSupabase || !BASE)("the running site", { concurrent: tr
     expect((await get("/admin/leads", old)).to).toBeNull(); // proves the old-password cookie is a working one
     for (const cookie of ["", old, `lara_staff=${await memberToken(email)}`, `lara_staff=${removed.session}`, `lara_staff_pending=${await memberToken(email)}`]) {
       for (const p of PAGES) expect((await get(p, cookie)).to, p).toBe("/admin/login");
-      for (const p of [`invoices/${NO_ID}/pdf`, "logo"]) expect((await get(`/admin/accounts/${p}`, cookie)).status, p).toBe(401);
+      for (const p of [`invoices/${NO_ID}/pdf`, `statements/${NO_ID}/pdf`, "logo"]) expect((await get(`/admin/accounts/${p}`, cookie)).status, p).toBe(401);
     }
   });
 

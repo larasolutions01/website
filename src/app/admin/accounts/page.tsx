@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CircleAlert, CircleCheck, Plus } from "lucide-react";
 import { Card, Note } from "@/components/admin/ui";
-import { fmtIst } from "@/components/admin/format";
+import { fmtIst, VIZ } from "@/components/admin/format";
 import { ButtonLink } from "@/components/ui/Button";
-import { DocList, PageHead, pill } from "@/components/accounts/parts";
+import { MoneyChart } from "@/components/accounts/MoneyChart";
+import { DocList, PageHead, PeriodPicker, pill } from "@/components/accounts/parts";
+import { formatMoney } from "@/lib/accounts/money";
+import { fyLabel, MONTH_NAMES, periodQuery, readPeriod } from "@/lib/accounts/periods";
 import { emailFrom } from "@/lib/server/accounts/email";
-import { getBank, getSettings, listDocuments, listNotices } from "@/lib/server/accounts/store";
+import { getBank, getSettings, getSummary, listDocuments, listNotices } from "@/lib/server/accounts/store";
 import { requireStaff } from "@/lib/server/staff/access";
 import { can } from "@/lib/staff/roles";
 import { dismissNotice } from "./actions";
@@ -14,15 +17,31 @@ import { dismissNotice } from "./actions";
 export const metadata: Metadata = { title: { absolute: "Accounts | LARA Admin" }, robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-export default async function AccountsPage() {
+/** One figure. It opens the list behind it. */
+function Tile({ label, value, sub, href }: { label: string; value: string; sub?: string; href?: string }) {
+  const inside = (
+    <>
+      <span className="block text-sm text-muted">{label}</span>
+      <span className="mt-1 block break-words font-display text-lg font-semibold tabular-nums text-fg sm:text-2xl">{value}</span>
+      {sub && <span className="mt-1 block text-xs text-muted">{sub}</span>}
+    </>
+  );
+  const box = "block h-full rounded-2xl border border-line bg-white p-4 sm:p-5";
+  return <li>{href ? <Link href={href} className={`${box} hover:border-accent`}>{inside}</Link> : <div className={box}>{inside}</div>}</li>;
+}
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+export default async function AccountsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const me = await requireStaff("accounts:read");
+  const period = readPeriod(await searchParams);
+  const q = periodQuery(period);
   const write = can(me.role, "accounts:write");
-  const [settings, bank, latest, drafts, overdue, notices] = await Promise.all([
+  const [settings, bank, sums, latest, drafts, notices] = await Promise.all([
     getSettings(),
     getBank(),
+    getSummary(period),
     listDocuments({ limit: 8 }),
     listDocuments({ filter: "draft", limit: 5 }),
-    listDocuments({ kind: "invoice", filter: "overdue", limit: 5 }),
     can(me.role, "accounts:bank") ? listNotices(me.userId) : [],
   ]);
   const setup: { label: string; set: boolean; needed: boolean }[] = [
@@ -45,6 +64,7 @@ export default async function AccountsPage() {
             <ButtonLink href="/admin/accounts/invoices/new" size="sm">
               <Plus aria-hidden className="size-4" /> New invoice
             </ButtonLink>
+            <Link href="/admin/accounts/payments/new" className={pill}>Record payment</Link>
             <Link href="/admin/accounts/quotes/new" className={pill}>New quote</Link>
             <Link href="/admin/accounts/clients/new" className={pill}>New client</Link>
           </>
@@ -82,13 +102,53 @@ export default async function AccountsPage() {
         </Card>
       )}
 
-      {overdue.rows.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-3 font-display text-xl font-semibold text-fg">Past their due date</h2>
-          <DocList rows={overdue.rows} empty="" />
-          <Link href="/admin/accounts/invoices?status=overdue" className="mt-2 inline-block text-sm text-accent hover:underline">All overdue invoices</Link>
-        </section>
-      )}
+      <section className="mb-8">
+        <h2 className="mb-3 font-display text-xl font-semibold text-fg">Owed to us today</h2>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <ul className="grid grid-cols-2 content-start gap-3 sm:gap-4">
+            <Tile label="Outstanding" value={formatMoney(sums.outstanding)} sub={count(sums.outstanding_count, "invoice")} href="/admin/accounts/invoices?status=unpaid" />
+            <Tile label="Overdue" value={formatMoney(sums.overdue)} sub={count(sums.overdue_count, "invoice")} href="/admin/accounts/invoices?status=overdue" />
+            {sums.client_credit > 0 && <Tile label="Clients' unused credit" value={formatMoney(sums.client_credit)} sub="Paid or credited, not yet used" href="/admin/accounts/payments?status=credit" />}
+          </ul>
+          <Card title="Who owes the most">
+            {sums.debtors.length === 0 ? (
+              <p className="text-sm text-body">Nobody owes anything right now.</p>
+            ) : (
+              <ol className="space-y-3 text-sm">
+                {sums.debtors.map((d) => (
+                  <li key={d.client_id}>
+                    <Link href={`/admin/accounts/clients/${d.client_id}`} className="group block">
+                      <span className="flex items-baseline justify-between gap-4">
+                        <span className="min-w-0 truncate text-fg group-hover:text-accent group-hover:underline">{d.name}</span>
+                        <span className="font-semibold tabular-nums text-fg">{formatMoney(d.amount)}</span>
+                      </span>
+                      <span aria-hidden className="mt-1.5 block h-1.5 rounded-full" style={{ background: VIZ.track }}>
+                        <span className="block h-1.5 rounded-full" style={{ width: `${Math.max(2, (d.amount / sums.debtors[0]!.amount) * 100)}%`, background: VIZ.bar }} />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
+        </div>
+      </section>
+
+      <section className="mb-8">
+        <h2 className="mb-3 font-display text-xl font-semibold text-fg">{period.label}</h2>
+        <PeriodPicker action="/admin/accounts" period={period} />
+        <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+          <Tile label="Invoiced" value={formatMoney(sums.invoiced)} sub={sums.credited ? `After ${formatMoney(sums.credited)} of credit notes` : "With GST"} href={`/admin/accounts/sales?${q}`} />
+          <Tile label="Received" value={formatMoney(sums.received)} sub={sums.refunded ? `${formatMoney(sums.refunded)} refunded` : "Money in the bank"} href={`/admin/accounts/payments?status=received&${q}`} />
+          <Tile label="TDS deducted" value={formatMoney(sums.tds)} sub="By clients" href={`/admin/accounts/payments?status=tds&${q}`} />
+          <Tile label="GST on invoices" value={formatMoney(sums.gst)} sub="After credit notes" href={`/admin/accounts/sales?${q}`} />
+          <Tile label="Expenses" value="Not yet" sub="Coming in stage 4" />
+        </ul>
+        <Card title="Money in and out" subtitle={`Financial year ${fyLabel(period.fy)}, in rupees. Money out is refunds only until expenses are added.`} className="mt-4">
+          <MoneyChart months={sums.months.map((m) => ({ in: m.in, out: m.out, label: MONTH_NAMES[Number(m.month.slice(5)) - 1]!.slice(0, 3), href: `/admin/accounts/payments?fy=${period.fy}&part=m${Number(m.month.slice(5))}` }))} />
+        </Card>
+      </section>
+
       {drafts.rows.length > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 font-display text-xl font-semibold text-fg">Drafts to finish</h2>

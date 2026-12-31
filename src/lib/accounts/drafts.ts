@@ -1,6 +1,6 @@
 /** Turning saved documents back into forms, previews and a first draft of an email. */
 import type { RawDocument, RawLine } from "./input";
-import { formatMoney, formatPercent, formatQty, formatRate, plainAmount } from "./money";
+import { formatMoney, formatPercent, formatQty, formatRate, plainAmount, type Currency } from "./money";
 import { fmtDate, KINDS, type Bank, type Client, type Company, type Doc, type Party, type Service, type Settings } from "./types";
 
 const percent = (bps: number) => formatPercent(bps).slice(0, -1);
@@ -27,14 +27,27 @@ export function previewOf(d: Doc, client: Client, s: Settings, b: Bank): Doc {
   return { ...d, client_snapshot: party, company_snapshot: company, bank_snapshot: b.account_number || b.upi ? b : null };
 }
 
-/** A starting point for the person to edit. Nothing is sent from here. */
-export function emailDraft(d: Doc) {
+/** A starting point for the person to edit. Nothing is sent from here. `balance` is what is still due on an invoice today. */
+export function emailDraft(d: Doc, balance = d.total) {
   const noun = KINDS[d.kind].one.toLowerCase();
   const from = d.company_snapshot?.legal_name ?? "";
   const hello = d.client_snapshot?.contact_name ?? d.client_snapshot?.name ?? "";
-  const due = d.kind === "invoice" ? `It is due on ${fmtDate(d.due_date)}.` : `It is valid until ${fmtDate(d.due_date)}.`;
+  const due =
+    d.kind === "credit_note" ? "" : d.kind !== "invoice" ? ` It is valid until ${fmtDate(d.due_date)}.`
+    : balance === 0 ? " It has been paid in full."
+    : ` ${balance < d.total ? `${formatMoney(balance, d.currency)} is still to be paid. ` : ""}It is due on ${fmtDate(d.due_date)}.`;
+  const against = d.kind === "credit_note" ? `, against invoice ${d.against_number}` : "";
   return {
     subject: `${KINDS[d.kind].one} ${d.number} from ${from}`,
-    body: `Hello ${hello},\n\nPlease find attached ${noun} ${d.number} for ${formatMoney(d.total, d.currency)}. ${due}\n\nThank you,\n${from}`,
+    body: `Hello ${hello},\n\nPlease find attached ${noun} ${d.number} for ${formatMoney(d.total, d.currency)}${against}.${due}\n\nThank you,\n${from}`,
+  };
+}
+
+export function statementEmail(client: Pick<Party, "name" | "contact_name">, from: string, s: { from: string; to: string; closing: number; currency: Currency }) {
+  const money = formatMoney(Math.abs(s.closing), s.currency);
+  const balance = s.closing > 0 ? `The balance to be paid is ${money}.` : s.closing < 0 ? `Your account is in credit by ${money}.` : "There is nothing left to pay.";
+  return {
+    subject: `Statement of account from ${from}`,
+    body: `Hello ${client.contact_name ?? client.name},\n\nPlease find attached your statement of account from ${fmtDate(s.from)} to ${fmtDate(s.to)}. ${balance}\n\nThank you,\n${from}`,
   };
 }

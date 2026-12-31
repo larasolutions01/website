@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { CreditNoteEditor } from "@/components/accounts/CreditNoteEditor";
 import { DocumentForm } from "@/components/accounts/DocumentForm";
 import { PageHead } from "@/components/accounts/parts";
 import { toRaw } from "@/lib/accounts/drafts";
@@ -16,6 +17,7 @@ export default async function EditDocumentPage({ params }: { params: Promise<{ k
   const doc = await getDocument(id);
   if (!doc || doc.kind !== kindFromSlug(kind)) notFound();
   if (doc.status !== "draft") redirect(docHref(doc));
+  if (doc.kind === "credit_note") return <CreditNoteEditor invoiceId={doc.against_id!} draft={doc} />;
   const [settings, choices, client] = await Promise.all([getSettings(), clientChoices(), getClient(doc.client_id)]);
   const clients = !client || choices.some((c) => c.id === client.id) ? choices : [client, ...choices]; // archived since
   return (

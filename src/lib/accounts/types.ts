@@ -1,4 +1,4 @@
-/** Shapes shared by the Accounts pages, server and PDF. Column names match supabase/migrations/0005_accounts.sql. */
+/** Shapes shared by the Accounts pages, server and PDF. Column names match supabase/migrations/0005_accounts.sql and 0006_payments.sql. */
 import type { Line, TaxMode, Totals } from "./gst";
 import type { Currency } from "./money";
 
@@ -6,6 +6,7 @@ export const KINDS = {
   quote: { slug: "quotes", one: "Quote", many: "Quotes", due: "Valid until", days: "Valid for (days)" },
   proforma: { slug: "proformas", one: "Proforma invoice", many: "Proforma invoices", due: "Valid until", days: "Valid for (days)" },
   invoice: { slug: "invoices", one: "Invoice", many: "Invoices", due: "Due date", days: "Payment due in (days)" },
+  credit_note: { slug: "credit-notes", one: "Credit note", many: "Credit notes", due: "", days: "" }, // has no due date
 } as const;
 export type Kind = keyof typeof KINDS;
 export const kindFromSlug = (slug: string | undefined) => (Object.keys(KINDS) as Kind[]).find((k) => KINDS[k].slug === slug) ?? null;
@@ -97,6 +98,11 @@ export interface Doc extends DocFigures {
   notes: string | null;
   terms: string | null;
   source_id: string | null;
+  /** On a credit note: the invoice it reduces, and why. */
+  against_id: string | null;
+  against_number: string | null;
+  against_date: string | null;
+  reason: string | null;
   client_snapshot: Party | null;
   company_snapshot: Company | null;
   bank_snapshot: Bank | null;
@@ -119,10 +125,36 @@ const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 /** "2026-12-31" → "31 Dec 2026" */
 export const fmtDate = (d: string | null) => (d ? `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "Not set");
 
-export const STATUS_LABEL = { draft: "Draft", issued: "Issued", overdue: "Overdue", expired: "Expired", cancelled: "Cancelled" } as const;
-export type ShownStatus = keyof typeof STATUS_LABEL;
-/** What to show: an issued invoice past its due date is Overdue, a quote past its date has Expired. */
-export function statusOf(d: Pick<Doc, "status" | "kind" | "due_date">, today = todayIst()): ShownStatus {
-  if (d.status !== "issued" || !d.due_date || d.due_date >= today) return d.status;
-  return d.kind === "invoice" ? "overdue" : "expired";
+/** What a document's status is today. Worked out by the database (acc_document_rows), from its dates and what has been paid. */
+export const STATE_LABEL = { draft: "Draft", issued: "Issued", part_paid: "Part paid", paid: "Paid", credited: "Credited", overdue: "Overdue", expired: "Expired", cancelled: "Cancelled" } as const;
+export type State = keyof typeof STATE_LABEL;
+
+export const METHODS = { bank_transfer: "Bank transfer", upi: "UPI", cheque: "Cheque", cash: "Cash", card: "Card", other: "Other" } as const;
+export type Method = keyof typeof METHODS;
+
+/** One client's account for a period, from acc_statement. Positive balances are owed to us. */
+export interface StatementRow {
+  on: string;
+  type: "invoice" | "credit_note" | "payment" | "tds" | "refund";
+  id: string;
+  ref: string | null;
+  method: Method | null;
+  debit: number;
+  credit: number;
+  balance: number;
 }
+export interface Statement {
+  opening: number;
+  closing: number;
+  debit: number;
+  credit: number;
+  rows: StatementRow[];
+}
+export const rowLabel = (r: Pick<StatementRow, "type" | "ref" | "method">) => {
+  const ref = r.ref ? ` ${r.ref}` : "";
+  if (r.type === "invoice") return `Invoice${ref}`;
+  if (r.type === "credit_note") return `Credit note${ref}`;
+  if (r.type === "tds") return `TDS deducted${r.ref ? ` on ${r.ref}` : ""}`;
+  const how = `${METHODS[r.method!].toLowerCase()}${r.ref ? `, ${r.ref}` : ""}`;
+  return r.type === "payment" ? `Payment received (${how})` : `Refund paid (${how})`;
+};

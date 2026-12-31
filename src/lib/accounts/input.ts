@@ -3,9 +3,9 @@
  * plain words what's wrong. The server uses this for every save; the pages use
  * parts of it to show totals while typing. Nothing is filled in for them.
  */
-import { computeDocument, gstinProblem, STATES, taxModeFor, type Discount, type LineInput } from "./gst";
-import { isCurrency, MAX_AMOUNT, parseMoney, parsePercent, parseQty, parseRate, toInr, type Currency } from "./money";
-import type { Bank, Client, DocFigures, Kind, Service, Settings } from "./types";
+import { computeCredit, computeDocument, gstinProblem, STATES, taxModeFor, type CreditLeft, type CreditLine, type Discount, type LineInput } from "./gst";
+import { formatMoney, isCurrency, MAX_AMOUNT, parseMoney, parsePercent, parseQty, parseRate, toInr, type Currency } from "./money";
+import { fmtDate, METHODS, todayIst, type Bank, type Client, type Doc, type DocFigures, type Kind, type Method, type Service, type Settings } from "./types";
 
 export type Errors = Record<string, string>;
 export type Read<T> = { ok: true; data: T } | { ok: false; errors: Errors };
@@ -245,7 +245,8 @@ export function issueProblems(doc: { kind: Kind } & Pick<DocFigures, "lines" | "
   const out: string[] = [];
   const missing = [!settings.legal_name && "legal name", !settings.address && "address", !settings.state_code && "state", settings.gst_registered === null && "GST registration (yes or no)", settings.gst_registered && !settings.gstin && "GSTIN"].filter(Boolean);
   if (missing.length) out.push(`Fill in your company's ${missing.join(", ")} in Settings.`);
-  const clientMissing = [!client.address && "address", client.country === "IN" && !client.state_code && "state"].filter(Boolean);
+  // A credit note names the client as the invoice did, so what's missing now doesn't matter.
+  const clientMissing = doc.kind === "credit_note" ? [] : [!client.address && "address", client.country === "IN" && !client.state_code && "state"].filter(Boolean);
   if (clientMissing.length) out.push(`Add the client's ${clientMissing.join(" and ")}.`);
   if (doc.total === 0) out.push("The total is zero.");
   if (settings.gst_registered) {
@@ -257,4 +258,124 @@ export function issueProblems(doc: { kind: Kind } & Pick<DocFigures, "lines" | "
     if (doc.kind === "invoice" && doc.tax_mode.endsWith("_lut") && !settings.lut_number) out.push("Add your LUT number in Settings, or choose to charge IGST on this invoice.");
   }
   return out;
+}
+
+// ── Credit notes ───────────────────────────────────────────────────────────
+
+/** A credit note form exactly as typed: an amount before GST for each line of the invoice. */
+export interface RawCredit {
+  reason: string;
+  notes: string;
+  parts: string[];
+}
+type CreditFigures = Omit<DocFigures, "lines"> & { lines: CreditLine[] };
+/** The invoice's client, currency, rate and GST, with new totals. */
+export function creditFigures(invoice: Pick<Doc, "lines" | "currency" | "fx_micro" | "place_of_supply" | "pay_igst" | "tax_mode">, left: CreditLeft[], parts: number[]): CreditFigures {
+  const { currency, fx_micro, place_of_supply, pay_igst, tax_mode } = invoice;
+  const figures = computeCredit(invoice.lines, left, parts, tax_mode);
+  return { currency, fx_micro, place_of_supply, pay_igst, tax_mode, ...figures, total_inr: toInr(figures.total, fx_micro) };
+}
+
+export function readCredit(raw: RawCredit, invoice: Doc, left: CreditLeft[]): Read<CreditFigures & { reason: string; notes: string | null }> {
+  const r = reader((k) => str(raw[k as "reason" | "notes"]));
+  const reason = r.text("reason", 300, { required: "Say why, such as work not done. It's printed on the credit note." }) ?? "";
+  if (reason && reason.length < 3) r.fail("reason", "Say a little more.");
+  const notes = r.text("notes", 2000, { lines: true });
+  const typed = Array.isArray(raw.parts) ? raw.parts : [];
+  const parts = left.map((l, i) => {
+    const t = str(typed[i]).trim();
+    if (!t) return 0;
+    const n = parseMoney(t);
+    if (n === null) r.fail(`parts.${i}`, "Enter an amount, such as 5000.00.");
+    else if (n > l.taxable) r.fail(`parts.${i}`, `At most ${formatMoney(l.taxable, invoice.currency)} is left to credit here.`);
+    return n ?? 0;
+  });
+  if (!Object.keys(r.errors).some((k) => k.startsWith("parts.")) && parts.every((n) => n === 0)) r.fail("parts", "Enter an amount on at least one line.");
+  if (Object.keys(r.errors).length) return { ok: false, errors: r.errors };
+  return r.done({ ...creditFigures(invoice, left, parts), reason, notes });
+}
+
+// ── Payments and refunds ───────────────────────────────────────────────────
+
+/** A payment form exactly as typed. */
+export interface RawPayment {
+  paid_on: string;
+  method: string;
+  reference: string;
+  notes: string;
+  amount: string;
+  /** Only for other currencies: rupees that reached the bank, and what the bank kept. */
+  bank: string;
+  charge: string;
+  lines: { invoice: string; amount: string; tds: string }[];
+}
+export interface PaymentInput {
+  currency: Currency;
+  paid_on: string;
+  method: Method;
+  reference: string | null;
+  notes: string | null;
+  amount: number;
+  bank_inr: number;
+  charge_inr: number;
+  lines: { invoice: string; amount: number; tds: number }[];
+}
+export type OpenInvoice = { id: string; number: string | null; balance: number };
+
+function moneyReader(raw: RawPayment, currency: Currency, today: string) {
+  const r = reader((k) => str(raw[k as keyof RawPayment]));
+  const amountOf = (key: string, typed: string, empty: number | null = 0) => {
+    if (!typed.trim()) return empty;
+    const n = parseMoney(typed);
+    if (n === null) r.fail(key, "Enter an amount, such as 12500.00.");
+    return n;
+  };
+  const paid_on = str(raw.paid_on).trim();
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(paid_on) && !Number.isNaN(Date.parse(paid_on)) && new Date(`${paid_on}T00:00:00Z`).toISOString().startsWith(paid_on);
+  if (!real) r.fail("paid_on", "Choose the date.");
+  else if (paid_on > today) r.fail("paid_on", "This date is in the future.");
+  else if (paid_on < "2020-01-01") r.fail("paid_on", `Check the year: ${fmtDate(paid_on)} is too long ago.`);
+  if (!Object.hasOwn(METHODS, str(raw.method))) r.fail("method", "Choose how it was paid.");
+  const amount = amountOf("amount", str(raw.amount), null);
+  if (amount === null) r.fail("amount", "Enter the amount, such as 12500.00.");
+  let bank_inr = amount ?? 0;
+  let charge_inr = 0;
+  if (currency !== "INR") {
+    const bank = amountOf("bank", str(raw.bank), null);
+    if (bank === null) r.fail("bank", "Enter the rupees shown on your bank statement.");
+    bank_inr = bank ?? 0;
+    charge_inr = amountOf("charge", str(raw.charge)) ?? 0;
+  }
+  const base = { currency, paid_on, method: str(raw.method) as Method, reference: r.text("reference", 100), notes: r.text("notes", 1000, { lines: true, print: false }), amount: amount ?? 0, bank_inr, charge_inr };
+  return { r, amountOf, base };
+}
+
+export function readPayment(raw: RawPayment, open: OpenInvoice[], currency: Currency, today = todayIst()): Read<PaymentInput> {
+  const { r, amountOf, base } = moneyReader(raw, currency, today);
+  const lines = (Array.isArray(raw.lines) ? raw.lines : []).flatMap((l) => {
+    const id = str(l?.invoice);
+    const inv = open.find((o) => o.id === id);
+    const amount = amountOf(`${id}.amount`, str(l?.amount)) ?? 0;
+    const tds = amountOf(`${id}.tds`, str(l?.tds)) ?? 0;
+    if (!amount && !tds) return [];
+    if (!inv) {
+      r.fail("lines", "One of these invoices can't take a payment any more. Reload the page.");
+      return [];
+    }
+    if (tds && currency !== "INR") r.fail(`${id}.tds`, "TDS is only for invoices in rupees.");
+    if (amount + tds > inv.balance) r.fail(`${id}.amount`, `Only ${formatMoney(inv.balance, currency)} is due on this invoice.`);
+    return [{ invoice: id, amount, tds }];
+  });
+  if (new Set(lines.map((l) => l.invoice)).size !== lines.length) r.fail("lines", "The same invoice appears twice.");
+  const split = lines.reduce((n, l) => n + l.amount, 0);
+  if (!r.errors.amount && split > base.amount) r.fail("amount", `The invoices below add up to ${formatMoney(split, currency)}, which is more than this.`);
+  if (!r.errors.amount && !base.amount && !lines.length) r.fail("amount", "Enter the amount received, or the TDS on an invoice below.");
+  return r.done({ ...base, lines });
+}
+
+export function readRefund(raw: RawPayment, credit: number, currency: Currency, today = todayIst()): Read<PaymentInput> {
+  const { r, base } = moneyReader(raw, currency, today);
+  if (!r.errors.amount && !base.amount) r.fail("amount", "Enter the amount, such as 12500.00.");
+  if (!r.errors.amount && base.amount > credit) r.fail("amount", `Only ${formatMoney(credit, currency)} of this client's credit is unused.`);
+  return r.done({ ...base, lines: [] });
 }

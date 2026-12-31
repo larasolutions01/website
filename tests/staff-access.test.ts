@@ -39,18 +39,32 @@ const ID = "22222222-2222-4222-8222-222222222222";
 const LINE = { description: "Made-up", sac: "9983", qtyMilli: 1000, unitPrice: 100, discount: null, gstBps: 0, gross: 100, discountAmount: 0, taxable: 100, cgst: 0, sgst: 0, igst: 0, total: 100 };
 const doc = {
   id: ID, kind: "invoice", status: "draft", number: null, client_id: ID, currency: "INR", fx_micro: 1_000_000, tax_mode: "none", lines: [LINE], gross: 100, discount: 0, taxable: 100, cgst: 0, sgst: 0, igst: 0, total: 100, total_inr: 100,
-  due_days: 0, version: 1, issue_date: null, due_date: null, created_at: "2026-12-31T00:00:00Z", updated_at: "2026-12-31T00:00:00Z", pdf_path: null, client_name: null, acc_clients: { name: "Made-up client" },
+  due_days: 0, version: 1, issue_date: null, due_date: null, created_at: "2026-12-31T00:00:00Z", updated_at: "2026-12-31T00:00:00Z", pdf_path: null, against_id: null, state: "draft", name: "Made-up client", received: 0, tds: 0, credited: 0, balance: 0,
 };
+const payment = {
+  id: ID, kind: "received", status: "active", client_id: ID, name: "Made-up client", paid_on: "2026-12-31", method: "upi", reference: null, currency: "INR", amount: 100, bank_inr: 100, charge_inr: 0, notes: null, tds: 0, unused: 100, invoices: null,
+  created_at: "2026-12-31T00:00:00Z", created_by_name: "Test Person", reversed_at: null, reversed_by_name: null, reverse_reason: null,
+};
+const statement = { id: ID, client_id: ID, currency: "INR", from_date: "2026-04-01", to_date: "2026-12-31", closing: 100, path: "statements/x.pdf", created_at: "2026-12-31T00:00:00Z" };
 const ACCOUNTS: Record<string, unknown[]> = {
   acc_settings: [{ version: 1, services: [], invoice_prefix: "", gst_registered: false, logo_path: null }],
   acc_bank: [{ version: 1 }],
   acc_clients: [{ id: ID, name: "Made-up client", country: "IN", currency: "INR", sez: false, archived: false, version: 1 }],
   acc_documents: [doc],
+  acc_document_rows: [doc],
+  acc_payment_rows: [payment],
+  acc_credits: [{ currency: "INR", unused: 100 }],
+  acc_statements: [statement],
+};
+/** Database functions that only read. They are called with GET, so opening a page still counts as no writes. */
+const READS: Record<string, unknown> = {
+  "rpc/acc_summary": { invoiced: 100, credited: 0, gst: 0, received: 100, refunded: 0, tds: 0, months: [{ month: "2026-12", in: 100, out: 0 }], outstanding: 100, outstanding_count: 1, overdue: 0, overdue_count: 0, client_credit: 100, debtors: [{ client_id: ID, name: "Made-up client", amount: 100 }] },
+  "rpc/acc_statement": { opening: 0, closing: 100, debit: 100, credit: 0, rows: [{ on: "2026-12-31", type: "invoice", id: ID, ref: "20261231-001", method: null, debit: 100, credit: 0, balance: 100 }] },
 };
 
 beforeEach(() => {
   jar.clear();
-  Object.assign(doc, { status: "draft", number: null, pdf_path: null });
+  Object.assign(doc, { status: "draft", state: "draft", number: null, pdf_path: null });
   sessions.clear();
   writes = [];
   vi.stubEnv("ADMIN_PASSWORD", "correct horse battery staple");
@@ -65,7 +79,7 @@ beforeEach(() => {
       return Response.json(role ? [{ user_id: "11111111-1111-4111-8111-111111111111", email: "p@example.test", full_name: "Test Person", role }] : []);
     }
     if ((init.method ?? "GET") !== "GET") writes.push(`${init.method} ${url}`);
-    for (const [table, rows] of Object.entries(ACCOUNTS)) if (url.includes(`/rest/v1/${table}?`)) return Response.json(rows);
+    for (const [table, rows] of Object.entries({ ...ACCOUNTS, ...READS })) if (url.includes(`/rest/v1/${table}?`)) return Response.json(rows);
     if (url.includes("/storage/v1/object/sign/")) return Response.json({ signedURL: "/object/sign/accounts/x.pdf?token=t" });
     return Response.json(url.includes("/auth/v1/admin/users") ? { users: [] } : []);
   });
@@ -101,17 +115,17 @@ const filesUnder = (dir: string): string[] =>
 const rel = (f: string) => path.relative(ADMIN_DIR, f).replaceAll("\\", "/");
 const entries = filesUnder(ADMIN_DIR).filter((f) => /[\\/](page\.tsx|route\.ts)$/.test(f)).map(rel);
 
-const pageProps = { searchParams: Promise.resolve({}), params: Promise.resolve({ kind: "invoices", id: ID }) };
+const pageProps = { searchParams: Promise.resolve({ client: ID }), params: Promise.resolve({ kind: "invoices", id: ID }) };
 async function openEntry(file: string) {
   // Files and the send page need an issued document with a saved PDF.
-  if (/\/(pdf|send)\//.test(file)) Object.assign(doc, { status: "issued", number: "20261231-001", pdf_path: "documents/x.pdf" });
+  if (/\/(pdf|send)\//.test(file)) Object.assign(doc, { status: "issued", state: "issued", number: "20261231-001", pdf_path: "documents/x.pdf" });
   const mod = await import(/* @vite-ignore */ path.join(ADMIN_DIR, file));
   return open(() => (file.endsWith("route.ts") ? mod.GET(new Request(`http://localhost/admin?p=logo/${ID}.png`), pageProps) : mod.default(pageProps)));
 }
 
 const accountsEntries = entries.filter((f) => f.startsWith("accounts/"));
 /** Pages that exist only to change something. */
-const writeEntries = accountsEntries.filter((f) => /\/(new|edit|send)\/page\.tsx$/.test(f));
+const writeEntries = accountsEntries.filter((f) => /\/(new|edit|send|refund)\/page\.tsx$/.test(f));
 const ownerEntries = entries.filter((f) => f.startsWith("staff/") || f.startsWith("activity/"));
 const insightEntries = entries.filter((f) => ["page.tsx", "leads/page.tsx", "leads.csv/route.ts", "members/page.tsx", "members.csv/route.ts"].includes(f));
 
@@ -134,8 +148,8 @@ describe("every page and export is covered by these tests", () => {
   it("knows about each one", () => {
     const open = ["login/page.tsx", "invite/page.tsx"];
     expect(entries.filter((f) => ![...open, ...accountsEntries, ...ownerEntries, ...insightEntries].includes(f))).toEqual([]);
-    expect(accountsEntries.length).toBe(12);
-    expect(writeEntries.length).toBe(4);
+    expect(accountsEntries.length).toBe(20);
+    expect(writeEntries.length).toBe(7);
     expect(ownerEntries.length).toBe(2);
     expect(insightEntries.length).toBe(5);
   });

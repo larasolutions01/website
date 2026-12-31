@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import { computeDocument, type LineInput, type TaxMode } from "@/lib/accounts/gst";
 import { PRINTABLE, unprintable } from "@/lib/accounts/input";
 import { toInr } from "@/lib/accounts/money";
-import { pdfFileName, renderDocument } from "@/lib/accounts/pdf";
-import type { Doc } from "@/lib/accounts/types";
+import { pdfFileName, renderDocument, renderStatement, statementFileName, type StatementDoc } from "@/lib/accounts/pdf";
+import type { Doc, StatementRow } from "@/lib/accounts/types";
 
 const font = (n: string) => readFileSync(path.resolve(__dirname, `../public/fonts/noto-sans-${n}.ttf`)).toString("base64");
 const fonts = { regular: font("regular"), bold: font("bold") };
@@ -19,15 +19,16 @@ function makeDoc(over: Partial<Doc> = {}, mode: TaxMode = "intra", lines: LineIn
   const fx = over.fx_micro ?? 1_000_000;
   return {
     id: "11111111-1111-4111-8111-111111111111", kind: "invoice", status: "issued", number: "20261231-001", client_id: "c", issue_date: "2026-12-31", due_date: "2027-01-15", due_days: 15,
-    currency: "INR", fx_micro: fx, place_of_supply: "27", pay_igst: false, tax_mode: mode, ...c, total_inr: toInr(c.total, fx), reference: null, notes: null, terms: "Pay on time.", source_id: null,
+    currency: "INR", fx_micro: fx, place_of_supply: "27", pay_igst: false, tax_mode: mode, ...c, total_inr: toInr(c.total, fx), reference: null, notes: null, terms: "Pay on time.", source_id: null, against_id: null, against_number: null, against_date: null, reason: null,
     client_snapshot: { name: "Example Bakery", contact_name: null, email: null, phone: null, address: "2 Sample Street", city: "Pune", state_code: "27", postal_code: "411001", country: "IN", gstin: "27AAPFU0939F1ZV", sez: false },
     company_snapshot: { legal_name: "Made Up Traders", trade_name: null, address: "1 Test Road", city: "Thane", state_code: "27", postal_code: "400001", email: null, phone: null, website: null, gst_registered: mode !== "none", gstin: mode === "none" ? null : "27AAPFU0939F1ZV", pan: null, lut_number: null, signatory: null, logo_path: null },
     bank_snapshot: { account_name: "Made Up Traders", bank_name: "Test Bank", account_number: "000011112222", ifsc: "TEST0000001", branch: null, swift: null, upi: null },
     pdf_path: null, cancelled_pdf_path: null, created_at: "", updated_at: "", created_by_name: null, issued_at: null, issued_by_name: null, cancelled_at: null, cancelled_by_name: null, cancel_reason: null, version: 2, ...over,
   };
 }
-async function read(d: Doc) {
-  const data = new Uint8Array(renderDocument(jsPDF, d, { fonts }).output("arraybuffer"));
+const read = (d: Doc) => readBack(renderDocument(jsPDF, d, { fonts }));
+async function readBack(made: jsPDF) {
+  const data = new Uint8Array(made.output("arraybuffer"));
   const bytes = data.byteLength;
   const pdf = await getDocument({ data, verbosity: 0 }).promise;
   const pages: string[] = [];
@@ -115,5 +116,41 @@ describe("invoice PDF", { concurrent: true, timeout: 20_000 }, () => {
     }
     expect(unprintable(PRINTABLE)).toBe("");
   });
+  it("shows everything Rule 53 asks for on a credit note", async () => {
+    const credit = makeDoc({ kind: "credit_note", number: "CN-20261231-001", against_number: "20261130-007", against_date: "2026-11-30", reason: "Work not done", bank_snapshot: null, terms: null, due_days: 0, due_date: "2026-12-31" });
+    const { text, outside } = await read(credit);
+    for (const s of ["CREDIT NOTE", "CN-20261231-001", "31 Dec 2026", "Against invoice", "20261130-007", "Invoice date", "30 Nov 2026", "Made Up Traders", "GSTIN: 27AAPFU0939F1ZV", "Example Bakery", "2 Sample Street", "Maharashtra (27)",
+      "Reason", "Work not done", "998314", "18%", "1,25,000.00", "CGST", "SGST", "Total credited", "₹1,47,500.00", "Authorised signatory"]) expect(text, s).toContain(s);
+    expect(text).not.toMatch(/TAX INVOICE|ORIGINAL FOR RECIPIENT|Due date|Bank details|Qty|Reverse charge/);
+    expect(outside).toBe(0);
+    expect((await read({ ...credit, status: "draft", number: null, issue_date: null })).text).toContain("DRAFT");
+    expect((await read({ ...makeDoc({}, "none"), kind: "credit_note", against_number: "1", against_date: "2026-11-30", reason: "Why", client_snapshot: { ...credit.client_snapshot!, gstin: null } })).text).not.toMatch(/GST|Taxable|SAC/);
+  });
   it("gives the file a safe name", () => expect(pdfFileName({ number: "LS/20261231-001", kind: "invoice", status: "issued" })).toBe("LS-20261231-001.pdf"));
+});
+
+describe("statement of account PDF", () => {
+  const base = makeDoc();
+  const row = (over: Partial<StatementRow>): StatementRow => ({ on: "2026-12-01", type: "invoice", id: "x", ref: "20261201-001", method: null, debit: 0, credit: 0, balance: 0, ...over });
+  const st = (over: Partial<StatementDoc> = {}): StatementDoc => ({
+    company: base.company_snapshot!, client: base.client_snapshot!, currency: "INR", from: "2026-04-01", to: "2026-12-31", made: "2026-12-31", opening: 50_000, closing: 6_850_000, debit: 11_800_000, credit: 5_000_000,
+    rows: [row({ debit: 11_800_000, balance: 11_850_000 }), row({ type: "payment", ref: "UTR-77", method: "upi", credit: 4_000_000, balance: 7_850_000 }), row({ type: "tds", ref: "20261201-001", method: "upi", credit: 1_000_000, balance: 6_850_000 })], ...over,
+  });
+  it("shows both parties, every entry, TDS on its own line and the closing balance", async () => {
+    const { text, outside } = await readBack(renderStatement(jsPDF, st(), { fonts }));
+    for (const s of ["STATEMENT OF ACCOUNT", "Made Up Traders", "Example Bakery", "1 Apr 2026", "31 Dec 2026", "Opening balance", "500.00", "Invoice 20261201-001", "1,18,000.00", "Payment received (upi, UTR-77)", "TDS deducted on 20261201-001", "10,000.00", "Balance to be paid", "₹68,500.00"]) expect(text, s).toContain(s);
+    expect(outside).toBe(0);
+  });
+  it("says when the client is in credit, or owes nothing", async () => {
+    expect((await readBack(renderStatement(jsPDF, st({ closing: -500, rows: [] }), { fonts }))).text).toMatch(/In credit.*₹5\.00/);
+    expect((await readBack(renderStatement(jsPDF, st({ closing: 0, opening: 0, rows: [] }), { fonts }))).text).toContain("Nothing in this period");
+  });
+  it("runs over pages without losing entries", async () => {
+    const rows = Array.from({ length: 150 }, (_, i) => row({ ref: `INV-${i + 1}-`, debit: 99_999_999_999, balance: 99_999_999_999 * (i + 1) }));
+    const { text, pages, outside } = await readBack(renderStatement(jsPDF, st({ rows }), { fonts }));
+    expect(pages.length).toBeGreaterThan(3);
+    for (let i = 1; i <= 150; i++) expect(text).toContain(`INV-${i}-`);
+    expect(outside).toBe(0);
+  });
+  it("names the file after the client and period", () => expect(statementFileName({ name: "A/B: Bakery & Sons" }, { from: "2026-04-01", to: "2026-12-31" })).toBe("statement-A-B-Bakery-Sons-2026-04-01-to-2026-12-31.pdf"));
 });

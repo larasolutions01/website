@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CreditNoteEditor } from "@/components/accounts/CreditNoteEditor";
 import { DocumentForm } from "@/components/accounts/DocumentForm";
 import { PageHead } from "@/components/accounts/parts";
 import { blankDocument } from "@/lib/accounts/drafts";
@@ -14,6 +15,7 @@ export default async function NewDocumentPage({ params, searchParams }: { params
   await requireStaff("accounts:write");
   const kind = kindFromSlug((await params).kind);
   if (!kind) notFound();
+  if (kind === "credit_note") return <CreditNoteEditor invoiceId={(await searchParams).invoice ?? ""} />;
   const [settings, clients, sp] = await Promise.all([getSettings(), clientChoices(), searchParams]);
   const client = clients.find((c) => c.id === sp.client);
   const start = blankDocument(settings);
