@@ -99,6 +99,21 @@ async function logFailure(email: string, step: "password" | "code", ip: string) 
   if (row) await staffRpc("staff_log", { p_actor: null, p_action: "session.failed", p_target: email, p_details: { step }, p_ip: ip });
 }
 
+/** Ask for the signed-in person's password again, before a sensitive change. */
+export async function confirmPassword(staff: { userId: string; email: string }, password: string, ip: string): Promise<{ ok: true } | Failed> {
+  if (!password) return { ok: false, error: "Enter your password." };
+  const key = `confirm:${staff.userId}`;
+  if (!(await attempt(key, 5))) return TOO_MANY;
+  const auth = await checkEmailPassword(staff.email, password);
+  if (auth) await dropAuthSession(auth.accessToken);
+  if (auth?.userId !== staff.userId) {
+    await staffRpc("staff_log", { p_actor: staff.userId, p_action: "bank.refused", p_target: staff.email, p_ip: ip });
+    return { ok: false, error: "That isn't your password. Nothing was changed." };
+  }
+  await clearAttempts(key);
+  return { ok: true };
+}
+
 // ── Invites and authenticator resets ───────────────────────────────────────
 
 export interface InviteInfo {

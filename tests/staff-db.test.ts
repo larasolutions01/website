@@ -1,7 +1,9 @@
 /** The staff rules the database itself enforces (supabase/migrations/0004_staff.sql). Needs a local Supabase. */
 import { beforeAll, describe, expect, it } from "vitest";
-import { createUser, hasLocalSupabase, memberToken, newEmail, newToken, PUBLIC_KEY, rest, rpc, sha256, auth } from "./helpers/local-supabase";
+import { createUser, hasLocalSupabase, memberToken, newEmail, newToken, PUBLIC_KEY, rest, rpc, sha256, takeTurns, auth } from "./helpers/local-supabase";
 import { randomUUID } from "node:crypto";
+
+takeTurns();
 
 const TABLES = ["staff_members", "staff_invites", "staff_sessions", "staff_login_attempts", "staff_activity"];
 

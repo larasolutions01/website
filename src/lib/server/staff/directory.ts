@@ -67,6 +67,34 @@ export function describeActivity(a: Pick<ActivityRow, "action" | "target" | "det
       return `Reset the authenticator for ${a.target}${via}`;
     case "staff.authenticator_set":
       return "Set up a new authenticator";
+    case "settings.changed":
+      return `Changed company settings: ${d.fields}`;
+    case "bank.changed":
+      return `Changed the bank details: ${d.fields}${d.to ? ` (account now ends ${d.to}${d.from && d.from !== d.to ? `, was ${d.from}` : ""})` : ""}`;
+    case "bank.refused":
+      return "Tried to change the bank details with a wrong password";
+    case "client.added":
+      return `Added client ${a.target}`;
+    case "client.changed":
+      return `Changed client ${a.target}: ${d.fields}`;
+    case "client.archived":
+      return `Archived client ${a.target}`;
+    case "client.restored":
+      return `Restored client ${a.target}`;
+    case "draft.created":
+      return `Started a draft ${d.kind} for ${a.target}${d.from ? ` from ${d.from}` : ""}`;
+    case "draft.changed":
+      return `Changed a draft ${d.kind} for ${a.target}: ${d.fields}`;
+    case "draft.deleted":
+      return `Deleted a draft ${d.kind} for ${a.target}`;
+    case "document.issued":
+      return `Issued ${d.kind} ${a.target} to ${d.client}`;
+    case "document.cancelled":
+      return `Cancelled ${d.kind} ${a.target}: ${d.reason}`;
+    case "document.emailed":
+      return `Emailed ${a.target} to ${d.to}`;
+    case "document.email_failed":
+      return `Tried to email ${a.target} to ${d.to}, but it failed`;
     default:
       return `${a.action}${a.target ? ` (${a.target})` : ""}`;
   }

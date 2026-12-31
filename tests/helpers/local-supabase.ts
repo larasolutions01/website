@@ -4,6 +4,10 @@
  * See docs/ADMIN.md → "Testing the staff logins".
  */
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { mkdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll } from "vitest";
 
 export const TEST_URL = (process.env.TEST_SUPABASE_URL ?? "").replace(/\/+$/, "");
 export const hasLocalSupabase = Boolean(TEST_URL);
@@ -71,4 +75,28 @@ export function totp(secret: string, at = Date.now()) {
   const mac = createHmac("sha1", key).update(counter).digest();
   const o = mac[19]! & 15;
   return String((mac.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+const LOCK = path.join(tmpdir(), "lara-local-supabase-test.lock");
+/**
+ * Test files run side by side but share one database, with one set of owners and
+ * one row of company settings. Call this first in each file that uses it, so the
+ * files take turns. A lock left behind by a crashed run expires.
+ */
+export function takeTurns() {
+  if (!hasLocalSupabase) return;
+  beforeAll(async () => {
+    for (;;) {
+      try {
+        mkdirSync(LOCK);
+        return;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+        const age = Date.now() - (statSync(LOCK, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+        if (age > 60_000) rmSync(LOCK, { recursive: true, force: true });
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+  }, 90_000);
+  afterAll(() => rmSync(LOCK, { recursive: true, force: true }));
 }

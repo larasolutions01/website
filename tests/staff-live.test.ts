@@ -8,8 +8,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ADMIN_COOKIE, createSessionToken } from "@/lib/server/admin-auth";
 import { finishInvite, finishSignIn, isStaffLogin, readInvite, startInvite, startSignIn } from "@/lib/server/staff/sign-in";
 import { analyticsAllowed } from "@/lib/analytics";
-import { auth, createUser, hasLocalSupabase, memberToken, newEmail, newToken, PUBLIC_KEY, rest, rpc, sha256, testEnv, totp } from "./helpers/local-supabase";
+import { auth, createUser, hasLocalSupabase, memberToken, newEmail, newToken, PUBLIC_KEY, rest, rpc, sha256, takeTurns, testEnv, totp } from "./helpers/local-supabase";
 import type { Role } from "@/lib/staff/roles";
+
+takeTurns();
 
 const PASSWORD = "a made-up long password";
 const client = () => ({ ip: `test-${randomUUID()}`, userAgent: "vitest" });
@@ -141,7 +143,8 @@ describe.skipIf(!hasLocalSupabase || !BASE)("the running site", { concurrent: tr
     const to = r.headers.get("location") ?? /NEXT_REDIRECT;replace;([^;]+);/.exec(html)?.[1] ?? null;
     return { status: r.status, to: to && to.replace(BASE, ""), html, headers: r.headers };
   };
-  const PAGES = ["/admin/accounts", "/admin/staff", "/admin/activity"];
+  const NO_ID = "22222222-2222-4222-8222-222222222222";
+  const PAGES = ["", "/invoices", "/quotes/new", "/clients", "/clients/new", "/settings", `/invoices/${NO_ID}`, `/invoices/${NO_ID}/edit`, `/invoices/${NO_ID}/send`].map((p) => `/admin/accounts${p}`).concat("/admin/staff", "/admin/activity");
   const LEADS = ["/admin", "/admin/leads", "/admin/members"];
   const CSV = ["/admin/leads.csv", "/admin/members.csv"];
 
@@ -153,7 +156,8 @@ describe.skipIf(!hasLocalSupabase || !BASE)("the running site", { concurrent: tr
     const old = `${ADMIN_COOKIE}=${await createSessionToken()}`;
     expect((await get("/admin/leads", old)).to).toBeNull(); // proves the old-password cookie is a working one
     for (const cookie of ["", old, `lara_staff=${await memberToken(email)}`, `lara_staff=${removed.session}`, `lara_staff_pending=${await memberToken(email)}`]) {
-      for (const p of PAGES) expect((await get(p, cookie)).to).toBe("/admin/login");
+      for (const p of PAGES) expect((await get(p, cookie)).to, p).toBe("/admin/login");
+      for (const p of [`invoices/${NO_ID}/pdf`, "logo"]) expect((await get(`/admin/accounts/${p}`, cookie)).status, p).toBe(401);
     }
   });
 

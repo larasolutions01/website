@@ -10,7 +10,7 @@ still opens Insights, Leads and Members until you retire it.
 | **Insights** (`/admin`) | Dashboard of measurable results for 7 / 30 / 90 days or all time: leads, conversions, sources, Google Ads, LARA AI usage, AI cost |
 | **Leads** (`/admin/leads`) | Every enquiry and sign-up, with filters, each lead's source, pipeline stage, and CSV export |
 | **Members** (`/admin/members`) | Every LARA AI member: name, email, phone, business, sign-up method, newsletter opt-in, last sign-in, tool use, first source and lead stage — searchable, filterable, CSV export |
-| **Accounts** (`/admin/accounts`) | Being built in stages. For now a protected, empty page |
+| **Accounts** (`/admin/accounts`) | Clients, quotes, proforma invoices, invoices, PDFs and company settings (§8). Payments, credit notes, expenses and reports come in later stages |
 | **Staff** (`/admin/staff`) | Owners only: invite, change role, reset an authenticator, remove |
 | **Activity** (`/admin/activity`) | Owners only: who did what and when. Can't be edited |
 | Content | Opens the content manager (`/cms`) |
@@ -26,7 +26,7 @@ the dashboard.
 
 | Role | Opens |
 |---|---|
-| **Owner** | Everything, including staff logins and (later) bank details |
+| **Owner** | Everything, including staff logins and bank details |
 | **Admin** | Insights, Leads, Members, the Content link. No Accounts |
 | **Accounts** | The Accounts area only |
 | **Viewer** | Reads and exports Accounts, changes nothing (for your CA) |
@@ -109,6 +109,7 @@ Days count in India time (IST).
    - `0002_lara_ai_profiles.sql`
    - `0003_insights.sql` (the usage table, plus the Won/Lost stages)
    - `0004_staff.sql` (staff logins; back up first, see §1)
+   - `0005_accounts.sql` (accounts; back up first, see §8)
 4. Redeploy. Any missing piece shows as a yellow note at the top of Insights, saying exactly what to add.
 
 ## 4. Measuring Google Ads properly
@@ -148,4 +149,53 @@ Days count in India time (IST).
 
 - Each view loads up to 5,000 leads and 20,000 usage rows for the selected period. That's plenty for now; past that, the oldest data in the window is left out.
 - The per-member and site-wide daily limits are enforced in server memory. The dashboard's "Today" numbers come from the database, so they're accurate across servers.
-- The activity log covers sign-ins and staff changes. Changing a lead's stage isn't logged yet, and the old shared password can't show who used it.
+- The activity log covers sign-ins, staff changes and everything done in Accounts. Changing a lead's stage isn't logged yet, and the old shared password can't show who used it.
+
+## 8. Accounts
+
+This keeps your quotes and invoices. It doesn't replace Tally or your CA, and doesn't file GST returns.
+
+### First set-up (once, in this order)
+
+1. **Take a backup** in Supabase.
+2. **Run `supabase/migrations/0005_accounts.sql`** in the SQL Editor. It only adds new tables, functions and a private file bucket, and is safe to run twice.
+3. **Then deploy the code.**
+4. **Fill in Accounts → Settings.** Nothing is filled in for you; anything empty shows "Not set". Legal name, address, state and GST registration (with GSTIN) are needed before anything can be issued.
+5. **Bank details** (owners only) and a **logo** with dark text. Without bank details, invoices simply leave that part out.
+6. **Saved services:** the name, SAC code and GST rate of what you sell. Get the codes and rates from your CA.
+7. **Email:** set `RESEND_API_KEY` and `EMAIL_FROM` on the server, with your domain verified in Resend. Without them, download the PDF and send it yourself.
+
+### How it works
+
+- **Draft → Issued → Cancelled.** A draft can be changed or deleted. Issuing gives it a number and today's date (India time) and locks it. An issued document can't be changed or deleted by anyone; it can only be cancelled, with a reason. Its number stays on record and is never reused.
+- **Numbers** look like `20261231-001`: year, month, day, then a count that runs through the financial year and restarts on 1 April. Quotes start with `Q-`, proformas with `PI-`. An optional prefix for invoices can be up to 3 characters, because Rule 46 allows 16 in all.
+- **Copies of the day.** The client, company and bank details are copied onto the document when it's issued. Later changes don't alter it.
+- **GST.** Same state: CGST + SGST. Another state: IGST. The place of supply decides, and starts as the client's state. Exports and SEZ: under LUT without IGST, or with IGST. If Settings says you aren't registered, no GST appears and it's called "Invoice", not "Tax invoice".
+- **Exact totals.** Money is kept in whole paise, tax is rounded to the paisa on each line, and totals aren't rounded to the rupee.
+- **Turn into invoice** makes one draft invoice from an issued quote or proforma.
+- **PDFs** are drawn in the browser from the locked figures the first time someone from Accounts opens the issued document, then stored privately. Only that first copy is kept. Links to it last one minute.
+- **Email** goes out only after a person has seen the preview and pressed Send.
+- **Bank details** can be changed only by an owner who enters their password again. It's logged (last 4 digits only), and other owners see a notice.
+- **"Overdue"** only means the due date has passed. Until payments arrive in stage 3, a paid invoice shows it too.
+
+### Not covered yet
+
+- 0% GST or exempt sales, which need a bill of supply. The system refuses to issue them.
+- Reverse charge, TDS, payments, credit notes, expenses and reports.
+- E-invoicing (IRN and QR code).
+- PDFs print English and European letters and ₹, but not Devanagari or emoji. The forms say so.
+
+Ask your CA to look at one sample invoice before you send the first real one.
+
+### Testing Accounts
+
+`npx vitest run tests/accounts-` checks the money, GST, forms and PDF. With the local Supabase settings from §1 (and storage switched on), it also checks numbering, locking, roles, files and email rules. No email is ever sent by the tests.
+
+| File | Role |
+|---|---|
+| `src/lib/accounts/money.ts`, `gst.ts` | The only place amounts and GST are worked out |
+| `src/lib/accounts/input.ts` | Checks what people type, and what stops a document being issued |
+| `src/lib/accounts/pdf.ts`, `public/fonts/` | The PDF, and the font with ₹ (Noto Sans, Open Font License) |
+| `src/app/admin/accounts/actions.ts` | Every change; each one checks the role first |
+| `src/lib/server/accounts/` | Reading data, private files, email |
+| `supabase/migrations/0005_accounts.sql` | Tables, numbering, locking and roles |

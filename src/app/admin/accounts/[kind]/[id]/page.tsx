@@ -1,0 +1,132 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Mail, Pencil } from "lucide-react";
+import { Card, Note } from "@/components/admin/ui";
+import { fmtIst } from "@/components/admin/format";
+import { CancelForm, ConvertForm, DeleteDraftForm, IssueForm, PdfPanel } from "@/components/accounts/DocumentActions";
+import { DocView, PageHead, pill, StatusPill } from "@/components/accounts/parts";
+import { previewOf } from "@/lib/accounts/drafts";
+import { stateLabel } from "@/lib/accounts/gst";
+import { issueProblems } from "@/lib/accounts/input";
+import { docHref, KINDS, kindFromSlug, statusOf } from "@/lib/accounts/types";
+import { getBank, getClient, getConversion, getDocument, getSettings, listEmails } from "@/lib/server/accounts/store";
+import { requireStaff } from "@/lib/server/staff/access";
+import { can } from "@/lib/staff/roles";
+
+export const metadata: Metadata = { title: { absolute: "Document | LARA Admin" }, robots: { index: false, follow: false } };
+export const dynamic = "force-dynamic";
+
+const EMAIL_STATUS = { sent: "Sent", failed: "Not sent", sending: "No answer yet" } as const;
+
+export default async function DocumentPage({ params }: { params: Promise<{ kind: string; id: string }> }) {
+  const me = await requireStaff("accounts:read");
+  const { kind, id } = await params;
+  const doc = await getDocument(id);
+  if (!doc || doc.kind !== kindFromSlug(kind)) notFound();
+  const write = can(me.role, "accounts:write");
+  const draft = doc.status === "draft";
+  const [current, conversion, source, emails] = await Promise.all([
+    draft ? Promise.all([getSettings(), getBank(), getClient(doc.client_id)]) : null,
+    doc.kind === "invoice" ? null : getConversion(doc.id),
+    doc.source_id ? getDocument(doc.source_id) : null,
+    listEmails(doc.id),
+  ]);
+  const [settings, bank, client] = current ?? [];
+  const shown = settings && bank && client ? previewOf(doc, client, settings, bank) : doc;
+  const problems = settings && client ? issueProblems(doc, settings, client) : [];
+  const info = KINDS[doc.kind];
+  const saved = Boolean(doc.status === "cancelled" ? doc.cancelled_pdf_path : doc.pdf_path);
+  const history = [
+    [`Started by ${doc.created_by_name ?? "someone"}`, doc.created_at],
+    ...(doc.issued_at ? [[`Issued by ${doc.issued_by_name}`, doc.issued_at]] : []),
+    ...(doc.cancelled_at ? [[`Cancelled by ${doc.cancelled_by_name}: ${doc.cancel_reason}`, doc.cancelled_at]] : []),
+  ] as [string, string][];
+
+  return (
+    <>
+      <PageHead title={doc.number ?? `Draft ${info.one.toLowerCase()}`} back={{ href: `/admin/accounts/${info.slug}`, label: info.many }}>
+        <StatusPill status={statusOf(doc)} />
+      </PageHead>
+
+      {/* On a phone: actions, the document, then its history. On a wide screen the document sits beside both. */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+        <div className="order-2 min-w-0 space-y-6 lg:order-1 lg:row-span-2">
+          <DocView doc={shown} />
+          {doc.status === "issued" && write && <CancelForm doc={{ id: doc.id, kind: doc.kind, version: doc.version }} />}
+        </div>
+
+        <div className="order-1 lg:order-2">
+          <Card>
+            <div className="space-y-4">
+              {draft && write && problems.length > 0 && (
+                <div>
+                  <p className="text-sm font-semibold text-fg">Before this can be issued</p>
+                  <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-body">
+                    {problems.map((p) => <li key={p}>{p}</li>)}
+                  </ul>
+                  <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    <Link href="/admin/accounts/settings" className="text-accent hover:underline">Settings</Link>
+                    <Link href={`/admin/accounts/clients/${doc.client_id}`} className="text-accent hover:underline">Client</Link>
+                  </p>
+                </div>
+              )}
+              {draft && write && client && doc.tax_mode !== "none" && client.country === "IN" && doc.place_of_supply !== client.state_code && (
+                <Note tone="warning">The place of supply is {stateLabel(doc.place_of_supply)}, but the client is in {stateLabel(client.state_code)}. Check that&apos;s what you want.</Note>
+              )}
+              {draft && write && <IssueForm doc={{ id: doc.id, kind: doc.kind, version: doc.version }} ready={problems.length === 0} />}
+              {doc.status === "issued" && doc.kind !== "invoice" && !conversion && write && <ConvertForm doc={{ id: doc.id, kind: doc.kind, version: doc.version }} />}
+              {conversion && (
+                <p className="text-sm text-body">
+                  Turned into <Link href={docHref(conversion)} className="text-accent hover:underline">{conversion.number ? `invoice ${conversion.number}` : "a draft invoice"}</Link>.
+                </p>
+              )}
+              {source && (
+                <p className="text-sm text-body">
+                  Made from <Link href={docHref(source)} className="text-accent hover:underline">{source.number}</Link>.
+                </p>
+              )}
+              <PdfPanel key={doc.status} doc={shown} saved={saved} canWrite={write} />
+              {draft && write && (
+                <div className="flex flex-wrap items-start gap-2">
+                  <Link href={docHref(doc, "/edit")} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 text-sm font-semibold text-fg hover:border-accent">
+                    <Pencil aria-hidden className="size-4" /> Edit
+                  </Link>
+                  <DeleteDraftForm doc={{ id: doc.id, kind: doc.kind, version: doc.version }} />
+                </div>
+              )}
+              {doc.status === "issued" && write && saved && (
+                <Link href={docHref(doc, "/send")} className={pill}>
+                  <Mail aria-hidden className="size-4" /> Email to client
+                </Link>
+              )}
+            </div>
+          </Card>
+        </div>
+        <div className="order-3">
+          <Card title="History">
+            <ul className="space-y-3 text-sm">
+              {history.map(([what, when]) => (
+                <li key={what}>
+                  <p className="break-words text-fg">{what}</p>
+                  <p className="text-xs text-muted">{fmtIst(when)}</p>
+                </li>
+              ))}
+              {emails.map((e) => (
+                <li key={e.id}>
+                  <p className="break-words text-fg">
+                    Email to {e.to_email}: {EMAIL_STATUS[e.status]}
+                  </p>
+                  {e.error && <p className="text-xs text-danger">{e.error}</p>}
+                  <p className="text-xs text-muted">
+                    {e.sent_by_name} · {fmtIst(e.created_at)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}

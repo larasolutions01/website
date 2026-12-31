@@ -23,6 +23,9 @@ vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);
   },
+  notFound: () => {
+    throw new Error("NOT_FOUND");
+  },
   usePathname: () => "/admin",
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -31,8 +34,23 @@ const STAFF_COOKIE = "lara_staff";
 const sessions = new Map<string, Role>();
 let writes: string[] = [];
 
+/** One made-up client and invoice, so the Accounts pages have something to show. */
+const ID = "22222222-2222-4222-8222-222222222222";
+const LINE = { description: "Made-up", sac: "9983", qtyMilli: 1000, unitPrice: 100, discount: null, gstBps: 0, gross: 100, discountAmount: 0, taxable: 100, cgst: 0, sgst: 0, igst: 0, total: 100 };
+const doc = {
+  id: ID, kind: "invoice", status: "draft", number: null, client_id: ID, currency: "INR", fx_micro: 1_000_000, tax_mode: "none", lines: [LINE], gross: 100, discount: 0, taxable: 100, cgst: 0, sgst: 0, igst: 0, total: 100, total_inr: 100,
+  due_days: 0, version: 1, issue_date: null, due_date: null, created_at: "2026-12-31T00:00:00Z", updated_at: "2026-12-31T00:00:00Z", pdf_path: null, client_name: null, acc_clients: { name: "Made-up client" },
+};
+const ACCOUNTS: Record<string, unknown[]> = {
+  acc_settings: [{ version: 1, services: [], invoice_prefix: "", gst_registered: false, logo_path: null }],
+  acc_bank: [{ version: 1 }],
+  acc_clients: [{ id: ID, name: "Made-up client", country: "IN", currency: "INR", sez: false, archived: false, version: 1 }],
+  acc_documents: [doc],
+};
+
 beforeEach(() => {
   jar.clear();
+  Object.assign(doc, { status: "draft", number: null, pdf_path: null });
   sessions.clear();
   writes = [];
   vi.stubEnv("ADMIN_PASSWORD", "correct horse battery staple");
@@ -47,6 +65,8 @@ beforeEach(() => {
       return Response.json(role ? [{ user_id: "11111111-1111-4111-8111-111111111111", email: "p@example.test", full_name: "Test Person", role }] : []);
     }
     if ((init.method ?? "GET") !== "GET") writes.push(`${init.method} ${url}`);
+    for (const [table, rows] of Object.entries(ACCOUNTS)) if (url.includes(`/rest/v1/${table}?`)) return Response.json(rows);
+    if (url.includes("/storage/v1/object/sign/")) return Response.json({ signedURL: "/object/sign/accounts/x.pdf?token=t" });
     return Response.json(url.includes("/auth/v1/admin/users") ? { users: [] } : []);
   });
 });
@@ -66,7 +86,7 @@ const useOldPassword = async () => void jar.set(ADMIN_COOKIE, await createSessio
 async function open(run: () => unknown) {
   try {
     const out = await run();
-    if (out instanceof Response) return out.ok ? "ok" : String(out.status);
+    if (out instanceof Response) return out.status < 400 ? "ok" : String(out.status);
     return "ok";
   } catch (e) {
     const m = /^REDIRECT (.+)$/.exec((e as Error).message);
@@ -81,13 +101,17 @@ const filesUnder = (dir: string): string[] =>
 const rel = (f: string) => path.relative(ADMIN_DIR, f).replaceAll("\\", "/");
 const entries = filesUnder(ADMIN_DIR).filter((f) => /[\\/](page\.tsx|route\.ts)$/.test(f)).map(rel);
 
-const pageProps = { searchParams: Promise.resolve({}), params: Promise.resolve({}) };
+const pageProps = { searchParams: Promise.resolve({}), params: Promise.resolve({ kind: "invoices", id: ID }) };
 async function openEntry(file: string) {
+  // Files and the send page need an issued document with a saved PDF.
+  if (/\/(pdf|send)\//.test(file)) Object.assign(doc, { status: "issued", number: "20261231-001", pdf_path: "documents/x.pdf" });
   const mod = await import(/* @vite-ignore */ path.join(ADMIN_DIR, file));
-  return open(() => (file.endsWith("route.ts") ? mod.GET(new Request("http://localhost/admin"), pageProps) : mod.default(pageProps)));
+  return open(() => (file.endsWith("route.ts") ? mod.GET(new Request(`http://localhost/admin?p=logo/${ID}.png`), pageProps) : mod.default(pageProps)));
 }
 
 const accountsEntries = entries.filter((f) => f.startsWith("accounts/"));
+/** Pages that exist only to change something. */
+const writeEntries = accountsEntries.filter((f) => /\/(new|edit|send)\/page\.tsx$/.test(f));
 const ownerEntries = entries.filter((f) => f.startsWith("staff/") || f.startsWith("activity/"));
 const insightEntries = entries.filter((f) => ["page.tsx", "leads/page.tsx", "leads.csv/route.ts", "members/page.tsx", "members.csv/route.ts"].includes(f));
 
@@ -110,7 +134,8 @@ describe("every page and export is covered by these tests", () => {
   it("knows about each one", () => {
     const open = ["login/page.tsx", "invite/page.tsx"];
     expect(entries.filter((f) => ![...open, ...accountsEntries, ...ownerEntries, ...insightEntries].includes(f))).toEqual([]);
-    expect(accountsEntries.length).toBeGreaterThan(0);
+    expect(accountsEntries.length).toBe(12);
+    expect(writeEntries.length).toBe(4);
     expect(ownerEntries.length).toBe(2);
     expect(insightEntries.length).toBe(5);
   });
@@ -152,9 +177,10 @@ describe.each(accountsEntries)("accounts: %s", (file) => {
     signInAs("admin");
     expect(await openEntry(file)).toBe(file.endsWith("route.ts") ? "403" : "/admin");
   });
-  it.each(["owner", "accounts", "viewer"] as const)("opens for %s", async (role) => {
+  it.each(["owner", "accounts", "viewer"] as const)("opens for %s, except pages that change things for Viewer", async (role) => {
     signInAs(role);
-    expect(await openEntry(file)).toBe("ok");
+    expect(await openEntry(file)).toBe(role === "viewer" && writeEntries.includes(file) ? "/admin/accounts" : "ok");
+    expect(writes.filter((w) => !w.includes("/storage/v1/object/sign/"))).toEqual([]); // opening a page changes nothing
   });
 });
 
